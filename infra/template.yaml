@@ -1,0 +1,265 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Secret Fredrick - Secret Santa where even the organizer can't peek.
+  Cognito (Essentials, email one-time codes via SES) + HTTP API with a JWT authorizer
+  + 3 Lambda functions + one DynamoDB table.
+
+Parameters:
+  SesIdentityArn:
+    Type: String
+    Description: ARN of a verified SES identity in this region (email or domain), e.g. arn:aws:ses:ap-south-1:123456789012:identity/you@example.com. Email one-time codes need Cognito to send through SES.
+  SesFromEmail:
+    Type: String
+    Description: The From address for sign-in codes. Must belong to the SES identity above.
+  AllowedOrigin:
+    Type: String
+    Default: '*'
+    Description: The web app's origin for CORS, e.g. https://fredrick.example.com
+  DemoTools:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: Enables POST /groups/{gid}/demo/members ("simulate a friend scanning") for the demo video.
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Architectures: [arm64]
+    MemorySize: 256
+    Timeout: 15
+    CodeUri: ../api
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref Table
+        ALLOWED_ORIGIN: !Ref AllowedOrigin
+        NODE_OPTIONS: --enable-source-maps
+
+Resources:
+  # ---------- data ----------
+  Table:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: SecretFredrick
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: PK, AttributeType: S }
+        - { AttributeName: SK, AttributeType: S }
+      KeySchema:
+        - { AttributeName: PK, KeyType: HASH }
+        - { AttributeName: SK, KeyType: RANGE }
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: false
+
+  # ---------- auth ----------
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub ${AWS::StackName}-users
+      UserPoolTier: ESSENTIALS
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      Schema:
+        - { Name: email, AttributeDataType: String, Required: true, Mutable: true }
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: false
+          RequireUppercase: false
+        # Choice-based sign-in: email one-time code first, password as the demo fallback.
+        SignInPolicy:
+          AllowedFirstAuthFactors: [EMAIL_OTP, PASSWORD]
+      EmailConfiguration:
+        EmailSendingAccount: DEVELOPER
+        SourceArn: !Ref SesIdentityArn
+        From: !Sub 'Secret Fredrick <${SesFromEmail}>'
+      VerificationMessageTemplate:
+        DefaultEmailOption: CONFIRM_WITH_CODE
+        EmailSubject: Your Secret Fredrick code
+        EmailMessage: 'Your Secret Fredrick code is {####}. Shh, keep it to yourself.'
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - { Name: verified_email, Priority: 1 }
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: secret-fredrick-web
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_AUTH
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      AuthSessionValidity: 10
+      IdTokenValidity: 60
+      AccessTokenValidity: 60
+      RefreshTokenValidity: 30
+      TokenValidityUnits:
+        IdToken: minutes
+        AccessToken: minutes
+        RefreshToken: days
+
+  # ---------- API ----------
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: [!Ref AllowedOrigin]
+        AllowHeaders: [authorization, content-type]
+        AllowMethods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+        MaxAge: 600
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 50
+        ThrottlingRateLimit: 25
+      RouteSettings:
+        # The only public route: rate-limit code guessing.
+        'GET /codes/{code}':
+          ThrottlingBurstLimit: 10
+          ThrottlingRateLimit: 5
+      Auth:
+        DefaultAuthorizer: CognitoJwt
+        Authorizers:
+          CognitoJwt:
+            IdentitySource: $request.header.Authorization
+            JwtConfiguration:
+              issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}
+              audience:
+                - !Ref UserPoolClient
+
+  # ---------- functions ----------
+  # IAM: each function gets only the DynamoDB actions it uses, on this table only.
+  # (TransactWriteItems is authorised per item as PutItem / UpdateItem / DeleteItem.)
+  GroupsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: create, code preview, join (+ late-join splice), lobby, lock, wishlist, exclusions
+      Handler: groups.handler
+      Environment:
+        Variables:
+          DEMO_TOOLS: !Ref DemoTools
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:DeleteItem
+                - dynamodb:Query
+                - dynamodb:BatchWriteItem
+              Resource: !GetAtt Table.Arn
+      Events:
+        Create: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: /groups } }
+        Preview:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: GET
+            Path: /codes/{code}
+            Auth: { Authorizer: NONE }
+        Join: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: '/groups/{gid}/join' } }
+        Lobby: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: GET, Path: '/groups/{gid}/lobby' } }
+        Patch: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: PATCH, Path: '/groups/{gid}' } }
+        Wishlist: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: PUT, Path: '/groups/{gid}/me/wishlist' } }
+        AddExclusion: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: '/groups/{gid}/exclusions' } }
+        DelExclusion: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: DELETE, Path: '/groups/{gid}/exclusions/{a}/{b}' } }
+        MyGroups: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: GET, Path: /me/groups } }
+        DemoMember: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: '/groups/{gid}/demo/members' } }
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        OutExtension: [.js=.mjs]
+        Target: es2022
+        Platform: node
+        Minify: true
+        Sourcemap: true
+        EntryPoints: [src/groups.ts]
+        Banner: [js=import { createRequire } from 'module'; const require = createRequire(import.meta.url);]
+
+  DrawFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: draw, Hall's-theorem explainer, dropout repair
+      Handler: draw.handler
+      Timeout: 29
+      MemorySize: 512
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:DeleteItem
+                - dynamodb:Query
+                - dynamodb:BatchWriteItem
+              Resource: !GetAtt Table.Arn
+      Events:
+        Draw: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: '/groups/{gid}/draw' } }
+        RemoveMember: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: DELETE, Path: '/groups/{gid}/members/{sub}' } }
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        OutExtension: [.js=.mjs]
+        Target: es2022
+        Platform: node
+        Minify: true
+        Sourcemap: true
+        EntryPoints: [src/draw.ts]
+        Banner: [js=import { createRequire } from 'module'; const require = createRequire(import.meta.url);]
+
+  SlipsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: my slip (the only route that returns a pair), receipt
+      Handler: slips.handler
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:Query
+                - dynamodb:UpdateItem
+              Resource: !GetAtt Table.Arn
+      Events:
+        MySlip: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: GET, Path: '/groups/{gid}/me/slip' } }
+        Receipt: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: GET, Path: '/groups/{gid}/receipt' } }
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        OutExtension: [.js=.mjs]
+        Target: es2022
+        Platform: node
+        Minify: true
+        Sourcemap: true
+        EntryPoints: [src/slips.ts]
+        Banner: [js=import { createRequire } from 'module'; const require = createRequire(import.meta.url);]
+
+Outputs:
+  ApiUrl:
+    Description: PUBLIC_API_URL for web/.env
+    Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com
+  UserPoolId:
+    Description: PUBLIC_USER_POOL_ID
+    Value: !Ref UserPool
+  UserPoolClientId:
+    Description: PUBLIC_USER_POOL_CLIENT_ID
+    Value: !Ref UserPoolClient
+  Region:
+    Description: PUBLIC_REGION
+    Value: !Ref AWS::Region
+  TableName:
+    Value: !Ref Table

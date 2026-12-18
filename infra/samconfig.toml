@@ -1,0 +1,20 @@
+version = 0.1
+
+[default.global.parameters]
+stack_name = "secret-fredrick"
+
+[default.build.parameters]
+build_in_source = true
+cached = false
+
+[default.deploy.parameters]
+region = "ap-south-1"
+capabilities = "CAPABILITY_IAM"
+resolve_s3 = true
+confirm_changeset = true
+# parameter_overrides are saved here by `sam deploy --guided`:
+#   SesIdentityArn, SesFromEmail, AllowedOrigin, DemoTools
+
+[default.validate.parameters]
+lint = true
+region = "ap-south-1"
