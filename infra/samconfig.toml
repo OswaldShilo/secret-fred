@@ -11,6 +11,7 @@ cached = false
 region = "ap-south-1"
 capabilities = "CAPABILITY_IAM"
 resolve_s3 = true
+tags = "project=secret-fredrick"
 confirm_changeset = true
 # parameter_overrides are saved here by `sam deploy --guided`:
 #   SesIdentityArn, SesFromEmail, AllowedOrigin, DemoTools

@@ -39,6 +39,23 @@ Globals:
         NODE_OPTIONS: --enable-source-maps
 
 Resources:
+  # ---------- project: one Resource Group collects everything tagged project=secret-fredrick ----------
+  # (AppRegistry / myApplications is closed to new customers, so this is the console view instead.)
+  ProjectGroup:
+    Type: AWS::ResourceGroups::Group
+    Properties:
+      Name: secret-fredrick
+      Description: Every AWS resource of Secret Fredrick tagged project secret-fredrick
+      ResourceQuery:
+        Type: TAG_FILTERS_1_0
+        Query:
+          ResourceTypeFilters: [AWS::AllSupported]
+          TagFilters:
+            - Key: project
+              Values: [secret-fredrick]
+      Tags:
+        - { Key: project, Value: secret-fredrick }
+
   # ---------- data ----------
   Table:
     Type: AWS::DynamoDB::Table
@@ -269,3 +286,6 @@ Outputs:
     Value: !Ref AWS::Region
   TableName:
     Value: !Ref Table
+  ResourceGroup:
+    Description: Console view of every project resource
+    Value: !Sub https://${AWS::Region}.console.aws.amazon.com/resource-groups/group/secret-fredrick?region=${AWS::Region}
