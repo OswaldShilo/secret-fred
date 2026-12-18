@@ -1,13 +1,13 @@
 ---
-// Port of the prototype's top bar. The "Demo · viewing as" switcher is replaced by the signed-in account.
+// Top bar: the mark on the left; on the right, Sign in when signed out, or your account and Sign out.
+import Logo from './Logo.astro';
 ---
 <header class="topbar">
   <a class="brand" href="/" aria-label="Secret Fredrick home">
-    <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="12" width="24" height="16" rx="3" fill="none" stroke="#F2B33D" stroke-width="2.6"/><rect x="2.5" y="8" width="27" height="6" rx="2" fill="none" stroke="#F2B33D" stroke-width="2.6"/><path d="M16 8v20" stroke="#F2B33D" stroke-width="2.6"/><path d="M16 8c-2-5-8-5-7-1 1 2 4 1 7 1zm0 0c2-5 8-5 7-1-1 2-4 1-7 1z" fill="none" stroke="#F2B33D" stroke-width="2.4" stroke-linejoin="round"/></svg>
-    Secret Fredrick
+    <Logo size={36} />
+    <span>Secret Fredrick</span>
   </a>
-  <nav class="topnav" aria-label="Main"><a href="/#how">How it works</a><a href="/#fair">Fairness</a><a href="/create">Start a group</a></nav>
-  <div class="demo" id="authArea">
+  <div class="account" id="authArea">
     <a class="btn btn-ghost btn-sm" href="/signin" id="signInLink">Sign in</a>
   </div>
 </header>
@@ -17,10 +17,12 @@
   const u = currentUser();
   const area = document.getElementById('authArea');
   if (u && area) {
-    area.innerHTML = `<span class="auth-user"><b title="${esc(u.email)}">${esc(u.email)}</b></span><button class="btn btn-ghost btn-sm" type="button" id="signOut">Sign out</button>`;
+    area.innerHTML = `<span class="auth-user"><span class="auth-dot" aria-hidden="true">${esc(u.email[0] || '?').toUpperCase()}</span><b title="${esc(u.email)}">${esc(u.email)}</b></span><button class="btn btn-ghost btn-sm" type="button" id="signOut">Sign out</button>`;
     document.getElementById('signOut')?.addEventListener('click', signOut);
+  } else if (location.pathname.startsWith('/signin')) {
+    area?.remove();
   } else {
     const a = document.getElementById('signInLink') as HTMLAnchorElement | null;
-    if (a && location.pathname !== '/signin') a.href = '/signin?next=' + encodeURIComponent(location.pathname + location.search);
+    if (a) a.href = '/signin?next=' + encodeURIComponent(location.pathname + location.search);
   }
 </script>
