@@ -1,0 +1,117 @@
+---
+// Sign in: email -> one-time code (Amazon Cognito EMAIL_OTP via SES) -> back to ?next=.
+import Base from '../layouts/Base.astro';
+import FredrickSvg from '../components/FredrickSvg.astro';
+---
+<Base title="Sign in · Secret Fredrick">
+  <div class="app-col"><div class="screen" style="justify-content:center">
+    <div class="center">
+      <FredrickSvg pose="shh" size={150} />
+      <h1 id="title">Sign in</h1>
+      <p class="muted" id="lead">We'll email you a one-time code. No password to remember.</p>
+    </div>
+
+    <form id="emailForm" style="display:flex;flex-direction:column;gap:12px" autocomplete="on">
+      <div class="field"><label for="email">Email</label><input class="input" id="email" type="email" required autocomplete="email" inputmode="email" placeholder="you@example.com" /></div>
+      <button class="btn btn-red btn-block" type="submit">Email me a code</button>
+    </form>
+
+    <form id="codeForm" style="display:flex;flex-direction:column;gap:12px" autocomplete="off" hidden>
+      <div class="field"><label for="code">The code from your email</label><input class="input otp-input" id="code" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,8}" maxlength="8" placeholder="••••••" /></div>
+      <button class="btn btn-red btn-block" type="submit">Sign in</button>
+      <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <button class="link-btn" type="button" id="resend">Send a new code</button>
+        <button class="link-btn" type="button" id="restart">Use another email</button>
+      </div>
+    </form>
+
+    <form id="pwForm" style="display:flex;flex-direction:column;gap:12px" autocomplete="on" hidden>
+      <div class="field"><label for="pwEmail">Email</label><input class="input" id="pwEmail" type="email" required autocomplete="username" /></div>
+      <div class="field"><label for="pw">Password</label><input class="input" id="pw" type="password" required autocomplete="current-password" /></div>
+      <button class="btn btn-red btn-block" type="submit">Sign in with password</button>
+    </form>
+
+    <p class="muted" style="text-align:center;font-size:13px" id="msg" aria-live="polite"></p>
+    <button class="link-btn" type="button" id="togglePw" style="align-self:center">Demo account? Use a password instead</button>
+  </div></div>
+</Base>
+<script>
+  import { authMessage, passwordSignIn, pendingFlow, resendCode, safeNext, startEmailSignIn, submitCode } from '../lib/auth';
+  import { ICON, esc, toast } from '../lib/ui';
+
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const next = safeNext(new URLSearchParams(location.search).get('next'));
+  const msg = $('msg');
+  const forms = { email: $<HTMLFormElement>('emailForm'), code: $<HTMLFormElement>('codeForm'), pw: $<HTMLFormElement>('pwForm') };
+
+  function show(which: keyof typeof forms) {
+    for (const [k, f] of Object.entries(forms)) f.hidden = k !== which;
+    $('togglePw').textContent = which === 'pw' ? 'Use an email code instead' : 'Demo account? Use a password instead';
+    if (which === 'code') {
+      const f = pendingFlow();
+      $('title').textContent = 'Check your email';
+      $('lead').innerHTML = `We sent a code to <b>${esc(f?.email ?? '')}</b>. It can take a minute.`;
+      $<HTMLInputElement>('code').focus();
+    } else {
+      $('title').textContent = 'Sign in';
+      $('lead').textContent = which === 'pw' ? 'For demo accounts set up with a password.' : "We'll email you a one-time code. No password to remember.";
+    }
+    msg.textContent = '';
+  }
+
+  async function busy<T>(form: HTMLFormElement, fn: () => Promise<T>): Promise<T | undefined> {
+    const btn = form.querySelector('button[type=submit]') as HTMLButtonElement | null;
+    if (btn) btn.disabled = true;
+    msg.textContent = '';
+    try {
+      return await fn();
+    } catch (e) {
+      if ((e as Error).name === 'NeedsOtp') {
+        show('code');
+        msg.textContent = (e as Error).message;
+      } else msg.textContent = authMessage(e);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  const done = () => {
+    sessionStorage.setItem('sf-toast', "You're signed in.");
+    location.href = next;
+  };
+
+  forms.email.addEventListener('submit', (e) => {
+    e.preventDefault();
+    busy(forms.email, async () => {
+      await startEmailSignIn($<HTMLInputElement>('email').value);
+      show('code');
+    });
+  });
+  forms.code.addEventListener('submit', (e) => {
+    e.preventDefault();
+    busy(forms.code, async () => {
+      await submitCode($<HTMLInputElement>('code').value);
+      done();
+    });
+  });
+  forms.pw.addEventListener('submit', (e) => {
+    e.preventDefault();
+    busy(forms.pw, async () => {
+      await passwordSignIn($<HTMLInputElement>('pwEmail').value, $<HTMLInputElement>('pw').value);
+      done();
+    });
+  });
+  $('resend').addEventListener('click', () =>
+    busy(forms.code, async () => {
+      await resendCode();
+      toast('A new code is on its way.', ICON.info);
+    }),
+  );
+  $('restart').addEventListener('click', () => {
+    sessionStorage.removeItem('sf-signin-flow');
+    show('email');
+  });
+  $('togglePw').addEventListener('click', () => show(forms.pw.hidden ? 'pw' : pendingFlow() ? 'code' : 'email'));
+
+  if (pendingFlow()) show('code');
+</script>

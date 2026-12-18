@@ -21,5 +21,6 @@ function joinShell() {
 export default defineConfig({
   output: 'static',
   build: { format: 'directory' },
-  vite: { plugins: [joinShell()] },
+  // .env lives at the repo root (see .env.example)
+  vite: { plugins: [joinShell()], envDir: '..' },
 });
