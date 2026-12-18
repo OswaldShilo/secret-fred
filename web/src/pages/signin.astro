@@ -31,12 +31,19 @@ import FredrickSvg from '../components/FredrickSvg.astro';
       <button class="btn btn-red btn-block" type="submit">Sign in with password</button>
     </form>
 
+    <form id="localForm" class="card" style="padding:16px;display:flex;flex-direction:column;gap:10px" hidden>
+      <b>Local dev sign-in</b>
+      <p class="muted" style="font-size:13px">Only works with <code>npm run mock:api</code>. Use a different email per person (e.g. a second browser window for Meera).</p>
+      <div class="field"><label for="localEmail">Email</label><input class="input" id="localEmail" type="email" required value="priya@example.com" /></div>
+      <button class="btn btn-pine btn-block" type="submit">Sign in locally</button>
+    </form>
+
     <p class="muted" style="text-align:center;font-size:13px" id="msg" aria-live="polite"></p>
     <button class="link-btn" type="button" id="togglePw" style="align-self:center">Demo account? Use a password instead</button>
   </div></div>
 </Base>
 <script>
-  import { authMessage, passwordSignIn, pendingFlow, resendCode, safeNext, startEmailSignIn, submitCode } from '../lib/auth';
+  import { authMessage, localAuthEnabled, localDevSignIn, passwordSignIn, pendingFlow, resendCode, safeNext, startEmailSignIn, submitCode } from '../lib/auth';
   import { ICON, esc, toast } from '../lib/ui';
 
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -114,4 +121,14 @@ import FredrickSvg from '../components/FredrickSvg.astro';
   $('togglePw').addEventListener('click', () => show(forms.pw.hidden ? 'pw' : pendingFlow() ? 'code' : 'email'));
 
   if (pendingFlow()) show('code');
+
+  if (localAuthEnabled()) {
+    const lf = $<HTMLFormElement>('localForm');
+    lf.hidden = false;
+    lf.addEventListener('submit', (e) => {
+      e.preventDefault();
+      localDevSignIn($<HTMLInputElement>('localEmail').value);
+      done();
+    });
+  }
 </script>

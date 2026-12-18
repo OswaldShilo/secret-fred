@@ -315,6 +315,22 @@ export async function passwordSignIn(rawEmail: string, password: string): Promis
   return s;
 }
 
+/**
+ * LOCAL DEVELOPMENT ONLY (PUBLIC_LOCAL_AUTH=true, used with `npm run mock:api`): an unsigned token that
+ * only the mock API accepts. API Gateway's JWT authorizer rejects it, so it can't work against AWS.
+ */
+export const localAuthEnabled = () => String(env.PUBLIC_LOCAL_AUTH || '') === 'true';
+export function localDevSignIn(rawEmail: string): Session {
+  const email = rawEmail.trim().toLowerCase();
+  const sub = 'local-' + email.replace(/[^a-z0-9]/g, '-');
+  const b64 = (o: object) => btoa(JSON.stringify(o)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+  const exp = Math.floor(Date.now() / 1000) + 7 * 24 * 3600;
+  const token = `${b64({ alg: 'none' })}.${b64({ sub, email, exp })}.local`;
+  const s: Session = { idToken: token, accessToken: token, expiresAt: exp * 1000, email, sub };
+  saveSession(s);
+  return s;
+}
+
 /** Only follow same-site relative paths after sign-in. */
 export function safeNext(raw: string | null): string {
   if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) return '/';
