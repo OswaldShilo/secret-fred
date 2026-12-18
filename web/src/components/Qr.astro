@@ -1,0 +1,6 @@
+---
+// QR placeholder; the lobby fills it with qrSVG(joinLink) once it knows the code and host.
+interface Props { id?: string }
+const { id = 'qr' } = Astro.props;
+---
+<div class="qr-box" id={id} aria-busy="true"><p class="muted" style="display:grid;place-items:center;height:100%">Making your QR…</p></div>

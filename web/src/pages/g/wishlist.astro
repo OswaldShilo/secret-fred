@@ -1,0 +1,101 @@
+---
+// Port of viewMe('wishlist') from reference/index.html.
+import Base from '../../layouts/Base.astro';
+import TabBar from '../../components/TabBar.astro';
+import { loadingView } from '../../lib/views';
+---
+<Base title="Private wishlist · Secret Fredrick" three>
+  <div class="app-col"><div class="screen" id="screen"><Fragment set:html={loadingView()} /></div><TabBar active="wishlist" /></div>
+</Base>
+<script>
+  import { LIMITS } from '@secret-fredrick/shared';
+  import { api, gidFromUrl, type Lobby } from '../../lib/api';
+  import { requireAuth } from '../../lib/auth';
+  import { fred3 } from '../../lib/fredrick';
+  import { ICON, esc, hydrate3D, toast } from '../../lib/ui';
+  import { errorView } from '../../lib/views';
+
+  const el = document.getElementById('screen')!;
+  const gid = gidFromUrl();
+  const q = encodeURIComponent(gid);
+  let wishlist: string[] = [];
+  let address = '';
+
+  const listHTML = () =>
+    wishlist.length
+      ? wishlist.map((w, i) => `<div class="wish-item"><span>${esc(w)}</span><span class="link">${ICON.link}</span><button class="icon-btn" type="button" data-delwish="${i}" aria-label="Remove ${esc(w)}">${ICON.x}</button></div>`).join('')
+      : '<div class="wish-item"><span class="muted" style="font-weight:500">No wishes yet. Add two or three.</span></div>';
+
+  function render() {
+    el.innerHTML = `<div class="center"><h1>Private wishlist</h1>${fred3('Shh', 170, 'shh', 'wish')}</div>
+      <div class="wish-list" id="wl">${listHTML()}</div>
+      <form class="form-row" id="wishForm" autocomplete="off"><div class="field"><label class="sr-only" for="wNew">New wish</label><input class="input" id="wNew" placeholder="Add a wish or paste a link" maxlength="${LIMITS.wish}"></div><button class="btn btn-ghost btn-sm" type="submit">${ICON.plus} Add</button></form>
+      <div class="field"><label for="addr">Delivery address</label><div class="input-icon">${ICON.lock}<input class="input" id="addr" value="${esc(address)}" maxlength="${LIMITS.address}" placeholder="Flat, street, city, PIN" autocomplete="street-address"></div></div>
+      <p class="muted" style="text-align:center;font-size:14px">Only your Santa sees this. Not even the organizer.</p>
+      <button class="btn btn-red btn-block" type="button" id="saveWish">Save</button>`;
+    hydrate3D();
+  }
+
+  const addrValue = () => (document.getElementById('addr') as HTMLInputElement | null)?.value.trim() ?? address;
+  async function save(msg?: string) {
+    const r = await api<{ wishlist: string[]; address: string }>('PUT', `/groups/${q}/me/wishlist`, { wishlist, address: addrValue() });
+    wishlist = r.wishlist;
+    address = r.address;
+    if (msg) toast(msg);
+  }
+
+  el.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = document.getElementById('wNew') as HTMLInputElement;
+    const v = input.value.trim();
+    if (!v) return;
+    if (wishlist.length >= LIMITS.wishes) {
+      toast(`Up to ${LIMITS.wishes} wishes. Remove one first.`, ICON.info);
+      return;
+    }
+    wishlist.push(v);
+    input.value = '';
+    document.getElementById('wl')!.innerHTML = listHTML();
+    try {
+      await save();
+    } catch (err) {
+      wishlist.pop();
+      document.getElementById('wl')!.innerHTML = listHTML();
+      toast(esc((err as Error).message), ICON.info);
+    }
+    input.focus();
+  });
+  el.addEventListener('click', async (e) => {
+    const t = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
+    if (!t) return;
+    try {
+      if (t.dataset.delwish) {
+        wishlist.splice(+t.dataset.delwish, 1);
+        document.getElementById('wl')!.innerHTML = listHTML();
+        await save();
+      } else if (t.id === 'saveWish') {
+        t.disabled = true;
+        await save('Saved. Only your Santa will see this.');
+        t.disabled = false;
+      }
+    } catch (err) {
+      t.disabled = false;
+      toast(esc((err as Error).message), ICON.info);
+    }
+  });
+
+  async function main() {
+    if (!(await requireAuth())) return;
+    try {
+      const L = await api<Lobby>('GET', `/groups/${q}/lobby`);
+      wishlist = L.me.wishlist.slice();
+      address = L.me.address;
+      document.title = `Wishlist · ${L.group.name} · Secret Fredrick`;
+    } catch (e) {
+      document.querySelector('.app-col')!.outerHTML = errorView((e as Error).message);
+      return;
+    }
+    render();
+  }
+  main();
+</script>

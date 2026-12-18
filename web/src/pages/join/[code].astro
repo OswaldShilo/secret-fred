@@ -1,0 +1,123 @@
+---
+// Port of viewJoin() from reference/index.html. One static shell for every code:
+// Nginx serves it for /join/<CODE> (try_files), and the code is read from the URL in the browser.
+import Base from '../../layouts/Base.astro';
+export function getStaticPaths() {
+  return [{ params: { code: '_' } }];
+}
+---
+<Base title="You're invited · Secret Fredrick" three>
+  <div class="app-col" id="joinRoot"><div class="screen loading"><p>Looking up the group…</p></div></div>
+</Base>
+<script>
+  import { CITIES, codeFrom } from '@secret-fredrick/shared';
+  import { api, ApiError, type CodePreview } from '../../lib/api';
+  import { currentUser, goSignIn } from '../../lib/auth';
+  import { fred3, fredrick } from '../../lib/fredrick';
+  import { ICON, esc, hydrate3D, sparkle, toast } from '../../lib/ui';
+
+  const root = document.getElementById('joinRoot')!;
+  const fromPath = location.pathname.match(/\/join\/([^/]+)/)?.[1] ?? '';
+  const code = codeFrom(new URLSearchParams(location.search).get('code') || (fromPath === '_' ? '' : fromPath)) || '';
+  const PENDING = 'sf-pending-join';
+
+  const notFound = () =>
+    `<div class="screen" style="justify-content:center;text-align:center;align-items:center">${fredrick('stuck', 170)}<h1>No group with that code</h1><p class="muted">Check the 6 letters with your organizer, or scan their QR code.</p><a class="btn btn-red" href="/">Try another code</a></div>`;
+  const locked = (g: CodePreview) =>
+    `<div class="screen" style="justify-content:center;text-align:center;align-items:center">${fredrick('shh', 170)}<h1>This group is locked</h1><p class="muted">${esc(g.organizerName)} closed joining for ${esc(g.name)}. Ask them to unlock it if you were left out.</p><a class="btn btn-ghost" href="/">Back</a></div>`;
+
+  function invite(g: CodePreview) {
+    const signedIn = !!currentUser();
+    return `<div class="screen" style="justify-content:center">
+    <div class="center">
+      <span class="brand" style="font-size:26px">Secret Fredrick</span>
+      <div style="position:relative">${sparkle('-8%', '20%', 18, 0)}${sparkle('96%', '34%', 14, 0.6)}${fred3('Wave', 200, 'wave', 'join')}</div>
+      <h1 style="font-size:28px">${esc(g.organizerName)} invited you to</h1>
+      <p class="display" style="font-size:38px;color:var(--pine)">${esc(g.name)}</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><span class="chip">${g.size} people</span><span class="chip">Budget ₹${g.budgetInr}</span><span class="chip">${esc(g.exchangeDate)}</span></div>
+    </div>
+    <form id="joinForm" style="display:flex;flex-direction:column;gap:12px" autocomplete="off">
+      <div class="field"><label for="jName">Your name</label><input class="input" id="jName" required maxlength="30" placeholder="e.g. Neha"></div>
+      <div class="field"><label for="jCity">City</label><select class="select" id="jCity">${CITIES.map((c) => `<option>${c}</option>`).join('')}</select></div>
+      <p class="muted" style="font-size:13px">${signedIn ? `You're signed in as ${esc(currentUser()!.email)}.` : "We'll email you a one-time code (Amazon Cognito). No password needed."}</p>
+      <button class="btn btn-red btn-block" type="submit">${signedIn ? 'Join' : 'Join with email code'}</button>
+    </form>
+  </div>`;
+  }
+
+  async function join(g: CodePreview, name: string, city: string) {
+    try {
+      const r = await api<{ already: boolean; lateJoin: boolean; changedSlips: number }>('POST', `/groups/${g.gid}/join`, { name, city });
+      sessionStorage.removeItem(PENDING);
+      if (r.already) {
+        location.href = '/g/home?gid=' + encodeURIComponent(g.gid);
+        return;
+      }
+      sessionStorage.setItem(
+        'sf-toast',
+        r.lateJoin
+          ? 'Welcome! You joined after the draw, so Fredrick spliced you into the chain. 1 other slip changed, 0 secrets exposed.'
+          : `Welcome to ${esc(g.name)}! Add a few wishes next.`,
+      );
+      location.href = '/g/wishlist?gid=' + encodeURIComponent(g.gid);
+    } catch (e) {
+      const err = e as ApiError;
+      if (err.body?.locked) {
+        root.innerHTML = locked(g);
+        return;
+      }
+      toast(esc(err.message), ICON.info);
+    }
+  }
+
+  async function main() {
+    if (!code) {
+      root.innerHTML = notFound();
+      return;
+    }
+    let g: CodePreview;
+    try {
+      g = await api<CodePreview>('GET', `/codes/${code}`, undefined, { auth: false });
+    } catch (e) {
+      root.innerHTML = (e as ApiError).status === 404 ? notFound() : `<div class="screen err-box">${fredrick('stuck', 150)}<p>${esc((e as Error).message)}</p></div>`;
+      return;
+    }
+    document.title = `${g.name} · Secret Fredrick`;
+    if (g.locked) {
+      root.innerHTML = locked(g);
+      return;
+    }
+    root.innerHTML = invite(g);
+    hydrate3D();
+    // Back from sign-in with a join waiting? Finish it.
+    try {
+      const p = JSON.parse(sessionStorage.getItem(PENDING) || 'null') as { code: string; name: string; city: string } | null;
+      if (p && p.code === code && currentUser()) {
+        (document.getElementById('jName') as HTMLInputElement).value = p.name;
+        (document.getElementById('jCity') as HTMLSelectElement).value = p.city;
+        await join(g, p.name, p.city);
+        return;
+      }
+    } catch {
+      /* ignore */
+    }
+    document.getElementById('joinForm')!.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = (document.getElementById('jName') as HTMLInputElement).value.trim();
+      const city = (document.getElementById('jCity') as HTMLSelectElement).value;
+      if (!name) {
+        toast('Add a name first.', ICON.info);
+        return;
+      }
+      if (!currentUser()) {
+        sessionStorage.setItem(PENDING, JSON.stringify({ code, name, city }));
+        goSignIn();
+        return;
+      }
+      (e.submitter as HTMLButtonElement | null)?.setAttribute('disabled', '');
+      await join(g, name, city);
+      (e.submitter as HTMLButtonElement | null)?.removeAttribute('disabled');
+    });
+  }
+  main();
+</script>

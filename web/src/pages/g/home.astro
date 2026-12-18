@@ -1,0 +1,55 @@
+---
+// Port of viewMe('home') from reference/index.html.
+import Base from '../../layouts/Base.astro';
+import TabBar from '../../components/TabBar.astro';
+import { loadingView } from '../../lib/views';
+---
+<Base title="Home · Secret Fredrick" three>
+  <div class="app-col"><div class="screen" id="screen"><Fragment set:html={loadingView()} /></div><TabBar active="home" /></div>
+</Base>
+<script>
+  import { api, gidFromUrl, type Lobby, type MySlip } from '../../lib/api';
+  import { requireAuth } from '../../lib/auth';
+  import { fred3 } from '../../lib/fredrick';
+  import { esc, hydrate3D } from '../../lib/ui';
+  import { errorView } from '../../lib/views';
+
+  const el = document.getElementById('screen')!;
+  const gid = gidFromUrl();
+  const q = encodeURIComponent(gid);
+
+  async function main() {
+    if (!(await requireAuth())) return;
+    let L: Lobby;
+    try {
+      L = await api<Lobby>('GET', `/groups/${q}/lobby`);
+    } catch (e) {
+      document.querySelector('.app-col')!.outerHTML = errorView((e as Error).message);
+      return;
+    }
+    const G = L.group,
+      me = L.me;
+    document.title = `${G.name} · Secret Fredrick`;
+    const ready = me.wishlist.length && me.address;
+    // The order-by date depends on your receiver's city, which only /me/slip may tell you,
+    // so it shows once you've opened your slip.
+    let orderBy = G.drawn ? 'Open your slip' : 'After the draw';
+    if (G.drawn && me.slipStatus === 'opened') {
+      const s = await api<MySlip>('GET', `/groups/${q}/me/slip`).catch(() => null);
+      if (s?.orderBy) orderBy = s.orderBy;
+    }
+    const n = L.members.length;
+    el.innerHTML = `<div class="center">${fred3('Wave', 180, 'wave', 'home')}<p class="muted">Hi ${esc(me.name)}, you're in</p><h1 style="color:var(--pine)">${esc(G.name)}</h1>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><span class="chip">${n} people</span><span class="chip">Budget ₹${G.budgetInr}</span><span class="chip">${esc(G.exchangeDate)}</span></div></div>
+    <div class="card" style="padding:18px;display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center"><b>Group</b><span class="chip">${n} of ${Math.max(G.expected || 0, n)} joined</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:center"><b>Your wishlist</b>${ready ? '<span class="chip chip-ok">Ready</span>' : '<span class="chip chip-warn">To do</span>'}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center"><b>The draw</b>${G.drawn ? '<span class="chip chip-ok">Done</span>' : '<span class="chip">Waiting</span>'}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center"><b>Order your gift by</b><span class="chip">${esc(orderBy)}</span></div>
+    </div>
+    ${ready ? `<a class="btn btn-red btn-block" href="/g/santa?gid=${q}">See my Santa slip</a>` : `<a class="btn btn-red btn-block" href="/g/wishlist?gid=${q}">Add my wishlist</a>`}
+    ${L.isOrganizer ? `<a class="btn btn-ghost btn-block" href="/g/dashboard?gid=${q}">Back to organizer view</a>` : ''}`;
+    hydrate3D();
+  }
+  main();
+</script>

@@ -1,0 +1,6 @@
+---
+import { fredrick, type Pose } from '../lib/fredrick';
+interface Props { pose?: Pose; size?: number; label?: string }
+const { pose = 'wave', size = 200, label } = Astro.props;
+---
+<Fragment set:html={fredrick(pose, size, label, false)} />

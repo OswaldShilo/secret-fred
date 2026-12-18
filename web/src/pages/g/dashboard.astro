@@ -1,0 +1,299 @@
+---
+// Port of viewDashboard() from reference/index.html. The organizer sees the loop's shape and the receipt,
+// never who gives to whom: the API has no route that could tell this page.
+import Base from '../../layouts/Base.astro';
+import { loadingView } from '../../lib/views';
+---
+<Base title="Dashboard · Secret Fredrick">
+  <div id="root"><Fragment set:html={loadingView()} /></div>
+</Base>
+<script>
+  import { api, ApiError, gidFromUrl, type DrawResponse, type Lobby, type LobbyMember, type Receipt } from '../../lib/api';
+  import { requireAuth } from '../../lib/auth';
+  import { fredrick, type Pose } from '../../lib/fredrick';
+  import { ICON, RM, avatar, esc, listNames, ringSVG, sleep, snow, toast } from '../../lib/ui';
+  import { demoTools, errorView, organizersOnly } from '../../lib/views';
+
+  type Stuck = Extract<DrawResponse, { ok: false }>['stuck'];
+  const root = document.getElementById('root')!;
+  const gid = gidFromUrl();
+  const q = encodeURIComponent(gid);
+  let L: Lobby;
+  let receipt: Receipt | null = null;
+  let stuck: Stuck | null = null;
+  let drawing = false;
+  let busy = false;
+  let flashPose: Pose | null = null;
+
+  const nameOf = (sub: string) => L.members.find((m) => m.sub === sub)?.name ?? '?';
+  const excl = () => L.exclusions ?? [];
+  const exNames = (sub: string) => excl().filter(({ a, b }) => a === sub || b === sub).map(({ a, b }) => (a === sub ? b : a));
+  const joinLink = () => `${location.origin}/join/${L.group.code}`;
+
+  function rowsHTML() {
+    const drawn = L.group.drawn;
+    return L.members
+      .map((m: LobbyMember) => {
+        const ex = exNames(m.sub);
+        const slip = !drawn
+          ? '<span class="muted">—</span>'
+          : m.slipStatus === 'updated'
+            ? '<span class="chip chip-warn">Updated</span>'
+            : m.slipStatus === 'opened'
+              ? '<span class="chip chip-ok">Opened</span>'
+              : '<span class="chip">Sealed</span>';
+        return `<tr data-row="${esc(m.sub)}"><td><span class="who">${avatar(m)}${esc(m.name)}${m.isOrganizer ? ' <span class="chip" style="padding:2px 8px;font-size:12px">Organizer</span>' : ''}</span></td>
+      <td>${esc(m.city)}</td>
+      <td>${m.ready ? '<span class="chip chip-ok">' + ICON.check + ' Ready</span>' : '<span class="chip chip-warn">Pending</span>'}</td>
+      <td>${ex.length ? `<span class="muted" style="white-space:nowrap">${ex.slice(0, 2).map((x) => esc(nameOf(x))).join(', ')}${ex.length > 2 ? ` <b>+${ex.length - 2}</b>` : ''}</span>` : '<span class="muted">—</span>'}</td>
+      <td>${slip}</td>
+      <td style="text-align:right">${m.isOrganizer ? '' : `<button class="icon-btn" type="button" data-remove="${esc(m.sub)}" aria-label="Remove ${esc(m.name)} from the group">${ICON.trash}</button>`}</td></tr>`;
+      })
+      .join('');
+  }
+
+  function render() {
+    const G = L.group,
+      n = L.members.length;
+    const ready = L.members.filter((m) => m.ready).length;
+    const opened = L.members.filter((m) => m.slipStatus === 'opened').length;
+    const pose: Pose = flashPose || (drawing ? 'draw' : stuck ? 'stuck' : G.drawn ? 'shh' : 'draw');
+    const opts = L.members.map((m) => `<option value="${esc(m.sub)}">${esc(m.name)}</option>`).join('');
+    const stuckHTML = stuck
+      ? `<div class="stuck">
+      <b style="font-family:Fredoka,sans-serif;font-size:19px">Fredrick can't make a valid draw</b>
+      <p style="font-size:15px">${esc(listNames(stuck.givers.map((g) => g.name)))} can only give to ${stuck.recipients.length ? esc(listNames(stuck.recipients.map((r) => r.name))) : 'nobody'}. That's ${stuck.givers.length} people for ${stuck.recipients.length} possible recipient${stuck.recipients.length === 1 ? '' : 's'}.</p>
+      <p class="muted" style="font-size:14px">Relax one of these rules:</p>
+      <div class="who-row">${stuck.suggestions.map((s) => `<button class="chip" type="button" data-unex="${esc(s.a)},${esc(s.b)}" style="cursor:pointer;min-height:44px">Allow ${esc(s.aName)} ↔ ${esc(s.bName)}</button>`).join('')}</div>
+    </div>`
+      : '';
+    const drawBody = drawing
+      ? `<div style="display:grid;place-items:center;padding:12px 0"><div class="${RM ? '' : 'shake'}">${fredrick('draw', 170)}</div><p style="text-align:center">Shaking the bowl… checking every exclusion.</p></div>`
+      : G.drawn
+        ? `${ringSVG(G.cycleLengths)}<div style="display:flex;justify-content:center;margin-top:-8px">${fredrick(pose, 120)}</div>
+      <div class="receipt"><span>${ICON.shield} Fairness receipt</span><code>${esc(G.receipt)}</code></div>
+      <p style="font-size:14px;opacity:.85">${n} slips sealed · ${opened} opened. You can see that the loop is valid, never who gave to whom.</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-outline-light btn-sm" type="button" id="redraw">Redraw everything</button><a class="btn btn-cream btn-sm" href="/g/santa?gid=${q}">Open my slip</a></div>`
+        : `<div style="display:grid;place-items:center">${fredrick(pose, 150)}</div>${stuckHTML}
+      <p style="font-size:15px;opacity:.9">${stuck ? 'Fix a rule above, then try again.' : `${n} people, ${excl().length} exclusion${excl().length === 1 ? '' : 's'}. Fredrick looks for one loop through everyone.`}</p>
+      <button class="btn btn-red btn-block" type="button" id="run">${ICON.shuffle} Run the draw</button>`;
+    const hashes = receipt?.hashes ?? [];
+    root.innerHTML = `<div class="dash">
+  <nav class="side" aria-label="Organizer">${snow(240, 900, 14)}
+    <span class="side-title">ORGANIZER</span>
+    <a class="active" href="/g/dashboard?gid=${q}">${ICON.users} Group</a>
+    <a href="/g/lobby?gid=${q}">${ICON.qr} QR & lobby</a>
+    <a href="/g/santa?gid=${q}">${ICON.gift.replace(/26/g, '20')} My slip</a>
+    <a href="#receipt">${ICON.shield} Fairness receipt</a>
+    <a href="/">${ICON.home.replace(/26/g, '20')} Home page</a>
+  </nav>
+  <div class="main">
+    <div class="mobile-nav"><a class="btn btn-ghost btn-sm" href="/g/lobby?gid=${q}">QR & lobby</a><a class="btn btn-ghost btn-sm" href="/g/santa?gid=${q}">My slip</a><a class="btn btn-ghost btn-sm" href="#receipt">Receipt</a></div>
+    <div class="main-head">
+      <div style="display:flex;flex-direction:column;gap:6px"><h1>${esc(G.name)}</h1><p class="muted">${n} people · Budget ₹${G.budgetInr} · Exchange on ${esc(G.exchangeDate)} · Invite code <b>${G.code}</b></p></div>
+      <a class="btn btn-red btn-sm" href="/g/lobby?gid=${q}">${ICON.qr} Share & QR</a>
+    </div>
+    <div class="grid-2">
+      <div style="display:flex;flex-direction:column;gap:24px;min-width:0">
+        <section class="card panel" aria-labelledby="mh">
+          <div class="panel-head"><h2 id="mh">Members <span class="count">${n}</span></h2><span class="muted" style="font-size:14px">${ready} of ${n} wishlists ready</span></div>
+          <div class="table-wrap"><table><thead><tr><th>Name</th><th>City</th><th>Wishlist</th><th>Kept apart from</th><th>Slip</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody id="rows">${rowsHTML()}</tbody></table></div>
+          <form class="form-row" id="addForm" autocomplete="off">
+            <div class="field"><label for="lateLink">Add someone${G.drawn ? ' (late joiner)' : ''}</label><input class="input" id="lateLink" readonly value="${esc(joinLink())}"></div>
+            <button class="btn btn-ghost btn-sm" type="submit">${ICON.copy} Copy invite</button>
+          </form>
+          <p class="muted" style="font-size:13px">Everyone joins from their own phone with the link, the QR or code <b>${G.code}</b>.${G.drawn ? ' Joining after the draw splices them into the chain: 1 slip updated, 0 secrets exposed.' : ''}${G.locked ? ' The group is locked right now; unlock it on the QR page first.' : ''}</p>
+        </section>
+        <section class="card panel" aria-labelledby="eh">
+          <div class="panel-head"><h2 id="eh">Exclusions</h2>${demoTools() && !G.drawn ? '<button class="btn btn-ghost btn-sm" type="button" id="impossible">Try an impossible setup</button>' : ''}</div>
+          <p class="muted" style="font-size:15px">People in a pair never draw each other, in either direction.</p>
+          <div class="excl-list">${excl().length ? excl().map(({ a, b }) => `<span class="chip">${esc(nameOf(a))} ↔ ${esc(nameOf(b))}<button type="button" data-unex="${esc(a)},${esc(b)}" aria-label="Remove exclusion between ${esc(nameOf(a))} and ${esc(nameOf(b))}" ${G.drawn ? 'disabled' : ''}>${ICON.x}</button></span>`).join('') : '<span class="muted">No exclusions yet.</span>'}</div>
+          ${G.drawn ? '<p class="note">Exclusions are locked once the draw is sealed. Redraw to change them.</p>' : `<form class="form-row" id="exForm"><div class="field"><label for="exA">Keep</label><select class="select" id="exA">${opts}</select></div><div class="field"><label for="exB">apart from</label><select class="select" id="exB">${opts}</select></div><button class="btn btn-ghost btn-sm" type="submit">Keep apart</button></form>`}
+        </section>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:24px">
+        <section class="draw-card" aria-labelledby="dh">${snow(380, 700, 12)}
+          <div class="panel-head" style="position:relative"><h2 id="dh">Draw status</h2>${G.drawn ? `<span class="badge-valid">${ICON.check} Valid</span>` : stuck ? '<span class="chip chip-red">Not possible yet</span>' : '<span class="chip chip-pine">Not drawn</span>'}</div>
+          <div style="position:relative;display:flex;flex-direction:column;gap:14px">${drawBody}</div>
+        </section>
+        <section class="card panel" id="receipt" aria-labelledby="rh">
+          <h2 id="rh">Published receipt</h2>
+          ${G.drawn ? `<p class="muted" style="font-size:14px">One sealed hash per slip, sorted so position reveals nothing. Each person can prove their own slip is on this list. Nobody can read anyone else's.</p><div class="hash-list">${hashes.map((h) => `<code title="${h}">${h.slice(0, 14)}…</code>`).join('')}</div>` : '<p class="muted" style="font-size:15px">Appears the moment the draw is sealed.</p>'}
+          <p class="note">The pairs live only in AWS Lambda and DynamoDB. This screen never receives them, and no API route could send them here.</p>
+        </section>
+      </div>
+    </div>
+  </div></div>`;
+  }
+
+  async function reload() {
+    L = await api<Lobby>('GET', `/groups/${q}/lobby`);
+    receipt = L.group.drawn ? await api<Receipt>('GET', `/groups/${q}/receipt`) : null;
+  }
+
+  async function act(fn: () => Promise<void>) {
+    if (busy) return;
+    busy = true;
+    try {
+      await fn();
+    } catch (e) {
+      toast(esc((e as ApiError).message), ICON.info);
+      await reload().catch(() => {});
+      render();
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function runDraw() {
+    if (L.members.length < 3) {
+      toast('Add at least 3 people before the draw.', ICON.info);
+      return;
+    }
+    drawing = true;
+    stuck = null;
+    render();
+    const [res] = await Promise.all([api<DrawResponse>('POST', `/groups/${q}/draw`), sleep(1300)]).finally(() => (drawing = false));
+    if (!res.ok) {
+      stuck = res.stuck;
+      await reload();
+      render();
+      return;
+    }
+    await reload();
+    render();
+    toast(`Draw done. ${res.slips} slips sealed, and nobody (you included) can see the pairs.`);
+  }
+
+  async function removeMember(sub: string) {
+    const name = nameOf(sub);
+    const row = document.querySelector(`[data-row="${CSS.escape(sub)}"]`);
+    if (row && !RM) {
+      row.classList.add('row-leaving');
+      await sleep(450);
+    }
+    const r = await api<{ drawn: boolean; changedSlips: number; fullRedraw: boolean; cleared?: boolean }>('DELETE', `/groups/${q}/members/${encodeURIComponent(sub)}`);
+    await reload();
+    if (r.drawn) {
+      flashPose = 'fix';
+      setTimeout(() => {
+        flashPose = null;
+        render();
+      }, 4200);
+    }
+    render();
+    if (!r.drawn) toast(`${esc(name)} left the group.${r.cleared ? ' Fewer than 3 people remain, so the draw was cleared.' : ''}`, ICON.info);
+    else if (r.fullRedraw) toast(`${esc(name)} left. No small fix existed, so every slip was redrawn and resealed.`, ICON.info);
+    else toast(`${esc(name)} left the group. Chain retied: ${r.changedSlips} slip${r.changedSlips > 1 ? 's' : ''} updated, 0 secrets exposed.`);
+  }
+
+  /** Demo only: Meera and Dev (or any two members) may each only give to Kabir (or a third member). */
+  async function loadImpossible() {
+    const others = L.members.filter((m) => !m.isOrganizer);
+    const pick = (name: string, not: string[]) => others.find((m) => m.name === name && !not.includes(m.sub)) ?? others.find((m) => !not.includes(m.sub));
+    if (others.length < 3) {
+      toast('Add at least 4 people first to load the impossible setup.', ICON.info);
+      return;
+    }
+    const A = pick('Meera', [])!;
+    const B = pick('Dev', [A.sub])!;
+    const C = pick('Kabir', [A.sub, B.sub])!;
+    const has = (a: string, b: string) => excl().some((e) => (e.a === a && e.b === b) || (e.a === b && e.b === a));
+    for (const a of [A.sub, B.sub])
+      for (const m of L.members)
+        if (m.sub !== a && m.sub !== C.sub && !has(a, m.sub)) {
+          const r = await api<{ exclusions: { a: string; b: string }[] }>('POST', `/groups/${q}/exclusions`, { a, b: m.sub });
+          L.exclusions = r.exclusions;
+        }
+    stuck = null;
+    await reload();
+    render();
+    toast('Loaded a tricky setup. Now press "Run the draw".', ICON.info);
+  }
+
+  document.addEventListener('click', (e) => {
+    const t = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
+    if (!t || t.type === 'submit') return;
+    if (t.id === 'run') act(runDraw);
+    else if (t.id === 'redraw') act(runDraw);
+    else if (t.id === 'impossible') act(loadImpossible);
+    else if (t.dataset.remove) act(() => removeMember(t.dataset.remove!));
+    else if (t.dataset.unex) {
+      const [a, b] = t.dataset.unex.split(',');
+      act(async () => {
+        await api('DELETE', `/groups/${q}/exclusions/${encodeURIComponent(a)}/${encodeURIComponent(b)}`);
+        stuck = null;
+        await reload();
+        render();
+        toast(`${esc(nameOf(a))} and ${esc(nameOf(b))} can now draw each other.`, ICON.info);
+      });
+    }
+  });
+  document.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = e.target as HTMLFormElement;
+    if (f.id === 'addForm') {
+      navigator.clipboard
+        .writeText(joinLink())
+        .then(() => toast('Invite link copied. Paste it in your WhatsApp group.'))
+        .catch(() => toast('Invite link: ' + esc(joinLink()), ICON.info));
+    } else if (f.id === 'exForm') {
+      const a = (document.getElementById('exA') as HTMLSelectElement).value;
+      const b = (document.getElementById('exB') as HTMLSelectElement).value;
+      if (a === b) {
+        toast('Pick two different people.', ICON.info);
+        return;
+      }
+      if (excl().some((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a))) {
+        toast('Those two are already kept apart.', ICON.info);
+        return;
+      }
+      act(async () => {
+        const r = await api<{ exclusions: { a: string; b: string }[] }>('POST', `/groups/${q}/exclusions`, { a, b });
+        L.exclusions = r.exclusions;
+        stuck = null;
+        render();
+        toast(`${esc(nameOf(a))} and ${esc(nameOf(b))} will never draw each other.`);
+      });
+    }
+  });
+
+  async function main() {
+    if (!(await requireAuth())) return;
+    if (!gid) {
+      root.innerHTML = errorView('This link is missing its group.');
+      return;
+    }
+    try {
+      await reload();
+    } catch (e) {
+      root.innerHTML = errorView((e as Error).message);
+      return;
+    }
+    if (!L.isOrganizer) {
+      root.innerHTML = organizersOnly(L.group.organizerName, gid);
+      return;
+    }
+    document.title = `${L.group.name} · Secret Fredrick`;
+    render();
+    if (location.hash === '#receipt') document.getElementById('receipt')?.scrollIntoView();
+    // Keep the members table fresh (joins, wishlists, opened slips) without disturbing the forms.
+    setInterval(async () => {
+      if (busy || drawing || document.hidden) return;
+      try {
+        const next = await api<Lobby>('GET', `/groups/${q}/lobby`);
+        const changed = JSON.stringify(next.members) !== JSON.stringify(L.members) || next.group.drawn !== L.group.drawn;
+        if (!changed) return;
+        const structural = next.members.length !== L.members.length || next.group.drawn !== L.group.drawn || next.group.receipt !== L.group.receipt;
+        L = next;
+        if (structural) {
+          receipt = L.group.drawn ? await api<Receipt>('GET', `/groups/${q}/receipt`) : null;
+          render();
+        } else document.getElementById('rows')!.innerHTML = rowsHTML();
+      } catch {
+        /* next tick */
+      }
+    }, 5000);
+  }
+  main();
+</script>

@@ -1,0 +1,14 @@
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script>
+  // A toast queued by the previous page right before it navigated here.
+  import { toast } from '../lib/ui';
+  try {
+    const t = sessionStorage.getItem('sf-toast');
+    if (t) {
+      sessionStorage.removeItem('sf-toast');
+      toast(t);
+    }
+  } catch {
+    /* storage blocked */
+  }
+</script>

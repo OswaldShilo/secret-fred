@@ -1,0 +1,165 @@
+---
+// Port of viewMe('santa') from reference/index.html: waiting, sealed envelope, reveal + verify.
+import Base from '../../layouts/Base.astro';
+import TabBar from '../../components/TabBar.astro';
+import { loadingView } from '../../lib/views';
+---
+<Base title="My Santa · Secret Fredrick" three>
+  <div class="app-col"><div id="screen" class="screen"><Fragment set:html={loadingView()} /></div><TabBar active="santa" /></div>
+</Base>
+<script>
+  import { verifySlip } from '@secret-fredrick/shared';
+  import { api, gidFromUrl, type Lobby, type MySlip, type Receipt } from '../../lib/api';
+  import { requireAuth } from '../../lib/auth';
+  import { fred3, fredrick } from '../../lib/fredrick';
+  import { ICON, RM, confetti, esc, hydrate3D, snow, sparkle, toast } from '../../lib/ui';
+  import { errorView } from '../../lib/views';
+
+  const host = document.getElementById('screen')!;
+  const gid = gidFromUrl();
+  const q = encodeURIComponent(gid);
+  let L: Lobby;
+  let slip: MySlip | null = null;
+  let revealing = false;
+  let resealed = false;
+
+  /** Replace the whole screen (the pine screens carry their own classes). */
+  function show(cls: string, style: string, html: string) {
+    host.className = cls;
+    host.setAttribute('style', style);
+    host.innerHTML = html;
+    hydrate3D();
+  }
+
+  function waiting() {
+    show(
+      'screen pine',
+      'justify-content:center;position:relative',
+      `${snow(460, 700, 16)}<div class="center" style="position:relative">${fredrick('draw', 200)}<h1>The bowl is still full</h1><p style="opacity:.85">${esc(L.group.organizerName)} runs the draw once everyone has joined. You'll get a sealed slip here.</p></div>`,
+    );
+  }
+
+  function sealed(updated: boolean) {
+    show(
+      'screen pine',
+      'position:relative;align-items:center;text-align:center',
+      `${snow(460, 760, 18)}
+        ${updated ? `<div class="banner" style="position:relative;text-align:left">${ICON.info}<span>Someone left the group, so your slip was updated. Nobody else's changed, and nobody saw yours.</span></div>` : ''}
+        <h1 style="position:relative">Your name is sealed</h1>
+        <div style="position:relative">${fredrick('sealed', 170)}</div>
+        <button class="envelope" type="button" id="env" aria-label="Break the seal and see who you drew">
+          <span class="env-back"></span><span class="env-letter"></span><span class="env-front"></span><span class="env-flap"></span>
+          <svg class="seal pulse" viewBox="0 0 70 70" aria-hidden="true"><path d="M35 3c5 0 7 4 11 5s9-1 12 3 1 8 3 11 6 6 5 11-5 6-6 10 1 9-3 12-8 0-11 2-6 6-11 6-7-4-11-5-9 1-12-3-1-8-3-11-6-6-5-11 5-6 6-10-1-9 3-12 8 0 11-2 6-6 11-6z" fill="#C8323A"/><circle cx="35" cy="35" r="20" fill="none" stroke="#8E1F26" stroke-width="2"/><path d="M35 22l3.8 8.3 9 .9-6.8 6 2 8.9L35 41.4l-8 4.7 2-8.9-6.8-6 9-.9z" fill="#F2B33D"/></svg>
+          ${sparkle('-4%', '30%', 20, 0)}${sparkle('100%', '58%', 16, 0.7)}
+        </button>
+        <p class="display" style="font-size:24px;position:relative">Tap to break the seal</p>`,
+    );
+  }
+
+  function revealed(s: MySlip) {
+    const r = s.receiver!;
+    show(
+      'screen pine',
+      'position:relative',
+      `${snow(460, 760, 18)}
+      <div class="center" style="position:relative">${fred3('Dance', 150, 'wave', 'reveal')}</div>
+      <div class="reveal-card" style="position:relative">
+        <p style="font-weight:700;letter-spacing:.08em;font-size:15px">YOU'RE SECRET SANTA FOR</p>
+        <p class="name">${esc(r.name)}</p>
+        <div class="reveal-chips"><span class="chip">City: ${esc(r.city)}</span><span class="chip">Budget: ₹${s.budgetInr}</span><span class="chip">Order by: ${esc(s.orderBy)}</span></div>
+        <div style="text-align:left;display:flex;flex-direction:column;gap:8px;margin-top:4px">
+          <b style="font-size:14px">${esc(r.name)}'s wishlist (${r.wishlist.length})</b>
+          ${r.wishlist.length ? `<div class="wish-list">${r.wishlist.map((w) => `<div class="wish-item" style="min-height:48px"><span>${esc(w)}</span><span class="link">${ICON.link}</span></div>`).join('')}</div>` : `<p class="note">${esc(r.name)} hasn't added wishes yet. We'll nudge them.</p>`}
+          <p class="note" style="display:flex;gap:8px;align-items:center">${ICON.lock}<span>${r.address ? 'Ship to ' + esc(r.address) : 'Address appears once ' + esc(r.name) + ' adds it.'}</span></p>
+        </div>
+        <button class="btn btn-red btn-block" type="button" id="verify">${ICON.shield} Verify my slip against the receipt</button>
+        <p id="verifyOut" class="muted" style="font-size:13px" aria-live="polite"></p>
+      </div>
+      <p style="text-align:center;position:relative;font-weight:600">Shh. Not even the organizer can see this.</p>
+      <button class="btn btn-outline-light btn-sm" type="button" id="reseal" style="align-self:center;position:relative">Seal it again</button>`,
+    );
+  }
+
+  async function fetchSlip() {
+    slip = await api<MySlip>('GET', `/groups/${q}/me/slip`);
+    return slip;
+  }
+
+  host.addEventListener('click', async (e) => {
+    const t = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
+    if (!t) return;
+    if (t.id === 'env' && !revealing) {
+      revealing = true;
+      t.classList.add('open');
+      try {
+        // The slip is only fetched now: nothing about it is in the page until you break the seal.
+        const [s] = await Promise.all([fetchSlip(), new Promise((r) => setTimeout(r, RM ? 0 : 900))]);
+        if (s.status !== 'ready') {
+          waiting();
+          return;
+        }
+        resealed = false;
+        revealed(s);
+        confetti();
+      } catch (err) {
+        t.classList.remove('open');
+        toast(esc((err as Error).message), ICON.info);
+      } finally {
+        revealing = false;
+      }
+    } else if (t.id === 'reseal') {
+      resealed = true;
+      sealed(false);
+    } else if (t.id === 'verify' && slip?.status === 'ready') {
+      const out = document.getElementById('verifyOut')!;
+      try {
+        const rc = await api<Receipt>('GET', `/groups/${q}/receipt`);
+        const v = await verifySlip(slip.code!, slip.giverSub!, slip.receiver!.sub, slip.salt!, rc.hashes);
+        out.innerHTML =
+          v.index >= 0
+            ? `Your slip hashes to <code>${v.hash.slice(0, 14)}…</code>, entry ${v.index + 1} of ${v.total} on the published receipt <b>${esc(rc.receipt)}</b>. Nobody swapped it.`
+            : 'This slip does not match the receipt.';
+      } catch (err) {
+        out.textContent = (err as Error).message;
+      }
+    }
+  });
+
+  async function main() {
+    if (!(await requireAuth())) return;
+    try {
+      L = await api<Lobby>('GET', `/groups/${q}/lobby`);
+    } catch (e) {
+      document.querySelector('.app-col')!.outerHTML = errorView((e as Error).message);
+      return;
+    }
+    document.title = `My Santa · ${L.group.name} · Secret Fredrick`;
+    if (!L.group.drawn || !L.me.slipStatus) {
+      waiting();
+      // Wait for the draw without a reload.
+      const timer = setInterval(async () => {
+        if (document.hidden) return;
+        try {
+          L = await api<Lobby>('GET', `/groups/${q}/lobby`);
+          if (L.group.drawn && L.me.slipStatus) {
+            clearInterval(timer);
+            sealed(L.me.slipStatus === 'updated');
+            toast('The draw is done. Your slip is sealed and waiting.');
+          }
+        } catch {
+          /* next tick */
+        }
+      }, 5000);
+      return;
+    }
+    if (L.me.slipStatus === 'opened' && !resealed) {
+      const s = await fetchSlip().catch(() => null);
+      if (s?.status === 'ready') {
+        revealed(s);
+        return;
+      }
+    }
+    sealed(L.me.slipStatus === 'updated');
+  }
+  main();
+</script>

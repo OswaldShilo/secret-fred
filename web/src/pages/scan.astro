@@ -1,0 +1,68 @@
+---
+// Port of viewScan() + startScan() from reference/index.html.
+import Base from '../layouts/Base.astro';
+import { snow } from '../lib/ui';
+---
+<Base title="Scan to join · Secret Fredrick">
+  <div class="app-col"><div class="screen pine" style="position:relative;gap:20px"><Fragment set:html={snow(460, 760, 14)} />
+    <h1 style="text-align:center;position:relative">Scan to join</h1>
+    <div class="viewfinder"><video id="cam" playsinline muted aria-label="Camera preview"></video><span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span><span class="scanline"></span></div>
+    <p id="scanMsg" class="display" style="text-align:center;font-size:22px;position:relative" aria-live="polite">Point at the group's QR code</p>
+    <a class="btn btn-cream btn-block" href="/#codeIn" id="typeCode" style="position:relative">Type a code instead</a>
+  </div></div>
+</Base>
+<script>
+  import { codeFrom } from '@secret-fredrick/shared';
+
+  type Detector = { detect(v: HTMLVideoElement): Promise<{ rawValue: string }[]> };
+  let scanStream: MediaStream | null = null;
+  let scanTimer: number | null = null;
+  function stopScan() {
+    if (scanTimer) {
+      clearInterval(scanTimer);
+      scanTimer = null;
+    }
+    if (scanStream) {
+      scanStream.getTracks().forEach((t) => t.stop());
+      scanStream = null;
+    }
+  }
+  async function startScan() {
+    const msg = document.getElementById('scanMsg')!;
+    const video = document.getElementById('cam') as HTMLVideoElement;
+    const BD = (window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => Detector }).BarcodeDetector;
+    if (!BD || !navigator.mediaDevices) {
+      msg.textContent = "This browser can't scan in the page. Use your phone's camera app, or type the code.";
+      return;
+    }
+    try {
+      const det = new BD({ formats: ['qr_code'] });
+      scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      if (!video.isConnected) {
+        stopScan();
+        return;
+      }
+      video.srcObject = scanStream;
+      await video.play();
+      scanTimer = window.setInterval(async () => {
+        try {
+          const codes = await det.detect(video);
+          if (codes.length) {
+            const c = codeFrom(codes[0].rawValue);
+            if (c) {
+              stopScan();
+              msg.textContent = 'Found ' + c + '!';
+              location.href = '/join/' + c;
+            } else msg.textContent = "That QR isn't a Secret Fredrick invite.";
+          }
+        } catch {
+          /* keep scanning */
+        }
+      }, 350);
+    } catch {
+      msg.textContent = 'Camera blocked. Allow camera access, or type the code instead.';
+    }
+  }
+  window.addEventListener('pagehide', stopScan);
+  startScan();
+</script>

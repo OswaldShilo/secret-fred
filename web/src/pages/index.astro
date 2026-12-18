@@ -1,0 +1,88 @@
+---
+// Port of viewLanding() from reference/index.html.
+import Base from '../layouts/Base.astro';
+import Fredrick3D from '../components/Fredrick3D.astro';
+import { ICON, snow, sparkle } from '../lib/ui';
+const steps = [
+  ['Create', 'Name the group, set a ₹ budget and the exchange date.'],
+  ['Invite', 'Show the QR or share one link on WhatsApp. Friends join with a one-time code.'],
+  ['Wishlist', 'Everyone adds wishes and an address only their Santa will see.'],
+  ['Draw', 'Fredrick finds one loop through everyone that respects every exclusion.'],
+  ['Reveal', 'Each person breaks their own seal. Nobody else ever sees it.'],
+];
+---
+<Base three>
+  <div class="landing">
+    <section class="hero">
+      <div style="display:flex;flex-direction:column;gap:22px">
+        <p class="eyebrow">Secret Santa for friends in different cities</p>
+        <h1>Secret Santa, sorted.<br /><span>Even from the organizer.</span></h1>
+        <p style="font-size:19px;max-width:560px" class="muted">Draw names privately with friends across India. Couples never get each other, a late dropout changes only one slip, and everyone gets a receipt proving the draw was fair.</p>
+        <form class="card join-card" id="codeForm" autocomplete="off">
+          <b class="display" style="font-size:22px">Join a group</b>
+          <div class="join-row">
+            <label class="sr-only" for="codeIn">Six-letter group code</label>
+            <input class="input code-input" id="codeIn" maxlength="6" placeholder="FRND26" autocapitalize="characters" spellcheck="false" />
+            <button class="btn btn-red btn-sm" type="submit">Join</button>
+            <a class="btn btn-ghost btn-sm" href="/scan"><Fragment set:html={ICON.camera} /> Scan QR</a>
+          </div>
+          <p class="muted" style="font-size:13px">Got the group's QR code? Point your phone camera at it and you'll land straight on the invite.</p>
+        </form>
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><a class="btn btn-red" href="/create">Start a group</a><span class="muted">Takes under a minute, free for everyone.</span></div>
+        <section id="mine" class="card join-card" hidden aria-labelledby="mineH">
+          <b class="display" style="font-size:22px" id="mineH">Your groups</b>
+          <div class="my-groups" id="mineList"></div>
+        </section>
+      </div>
+      <div class="hero-art">
+        <Fragment set:html={snow(500, 520, 22) + sparkle('14%', '30%', 22, 0) + sparkle('84%', '16%', 16, 0.5) + sparkle('86%', '72%', 20, 1)} />
+        <div class="float-chip" style="left:5%;top:7%"><span class="mini">M</span>Meera joined from Kochi</div>
+        <div class="float-chip" style="right:5%;top:44%;animation-delay:1.2s"><Fragment set:html={ICON.check} /> Draw sealed</div>
+        <div class="float-chip" style="left:6%;bottom:7%;animation-delay:2.4s"><Fragment set:html={ICON.shield} /> Receipt <code>7c60c1bf4f</code></div>
+        <div style="position:relative"><Fredrick3D anim="Wave" size={320} id="hero" /></div>
+      </div>
+    </section>
+    <section id="how" style="display:flex;flex-direction:column;gap:18px">
+      <h2 style="font-size:32px">How it works</h2>
+      <div class="flow">
+        {steps.map((s, i) => (
+          <div class="flow-step"><span class="n">{i + 1}</span><b>{s[0]}</b><span class="muted" style="font-size:14px">{s[1]}</span></div>
+        ))}
+      </div>
+    </section>
+    <section class="features" id="fair">
+      <div class="card feature"><span class="ico"><Fragment set:html={ICON.ban} /></span><h3>Exclusions that just work</h3><p class="muted">Keep couples and housemates apart. If a draw is impossible, Fredrick names exactly who is stuck and which rule to relax.</p></div>
+      <div class="card feature"><span class="ico"><Fragment set:html={ICON.users} /></span><h3>Dropouts without drama</h3><p class="muted">Someone leaves after the draw? Only the person who drew them gets a new slip. Nobody else is told anything.</p></div>
+      <div class="card feature"><span class="ico"><Fragment set:html={ICON.shield} /></span><h3>Proof it was fair</h3><p class="muted">Each slip is sealed with a hash published at draw time. Anyone can check their own slip against the receipt.</p></div>
+    </section>
+  </div>
+</Base>
+<script>
+  import { codeFrom } from '@secret-fredrick/shared';
+  import { api } from '../lib/api';
+  import { currentUser } from '../lib/auth';
+  import { ICON, esc, toast } from '../lib/ui';
+
+  document.getElementById('codeForm')!.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const c = codeFrom((document.getElementById('codeIn') as HTMLInputElement).value);
+    if (!c) {
+      toast('Group codes are 6 letters or numbers.', ICON.info);
+      return;
+    }
+    location.href = '/join/' + c;
+  });
+
+  // "Your groups" for signed-in people, so nobody loses their group link.
+  if (currentUser()) {
+    api<{ groups: { gid: string; role: string; name: string }[] }>('GET', '/me/groups')
+      .then(({ groups }) => {
+        if (!groups.length) return;
+        document.getElementById('mineList')!.innerHTML = groups
+          .map((g) => `<a href="${g.role === 'organizer' ? '/g/dashboard' : '/g/home'}?gid=${encodeURIComponent(g.gid)}"><span>${esc(g.name)}</span><span class="chip">${g.role === 'organizer' ? 'Organizer' : 'Member'}</span></a>`)
+          .join('');
+        document.getElementById('mine')!.hidden = false;
+      })
+      .catch(() => {});
+  }
+</script>

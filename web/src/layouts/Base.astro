@@ -1,0 +1,44 @@
+---
+import '../styles/brand.css';
+import TopBar from '../components/TopBar.astro';
+import Toasts from '../components/Toasts.astro';
+
+interface Props {
+  title?: string;
+  description?: string;
+  /** true on pages that show 3D Fredrick: adds the three.js import map and the lazy loader */
+  three?: boolean;
+}
+const {
+  title = 'Secret Fredrick · Secret Santa, sorted',
+  description = 'Secret Fredrick: a Secret Santa for friends in different cities. Private wishlists, smart exclusions, dropouts without drama and a receipt that proves the draw was fair.',
+  three = false,
+} = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#1F4D3A" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    {three && <script is:inline type="importmap">{"imports":{"three":"/vendor/three.module.min.js"}}</script>}
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <TopBar />
+    <main id="app"><slot /></main>
+    <Toasts />
+    <noscript><p style="padding:24px">Secret Fredrick needs JavaScript to run the draw.</p></noscript>
+    {three && <script is:inline type="module" src="/fredrick/fred3d.js"></script>}
+    <script is:inline>
+      // prefers-reduced-motion: CSS stops animations; also remove SMIL animations from build-time SVGs.
+      if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)
+        document.querySelectorAll('animate,animateTransform').forEach(function (a) { a.remove(); });
+    </script>
+  </body>
+</html>

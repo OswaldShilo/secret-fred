@@ -1,0 +1,19 @@
+---
+import { ICON } from '../lib/ui';
+interface Props { active: 'home' | 'wishlist' | 'santa' }
+const { active } = Astro.props;
+const tabs = [
+  ['home', ICON.home, 'Home'],
+  ['wishlist', ICON.heart, 'Wishlist'],
+  ['santa', ICON.gift, 'My Santa'],
+] as const;
+---
+<nav class="tabbar" aria-label="App">
+  {tabs.map(([h, ic, l]) => (
+    <a href={`/g/${h}`} data-gid-link class={active === h ? 'active' : ''} aria-current={active === h ? 'page' : undefined}><Fragment set:html={ic} />{l}</a>
+  ))}
+</nav>
+<script>
+  const gid = new URLSearchParams(location.search).get('gid');
+  if (gid) document.querySelectorAll<HTMLAnchorElement>('a[data-gid-link]').forEach((a) => (a.href = a.pathname + '?gid=' + encodeURIComponent(gid)));
+</script>
