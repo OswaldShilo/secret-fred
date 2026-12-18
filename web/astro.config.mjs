@@ -23,4 +23,5 @@ export default defineConfig({
   build: { format: 'directory' },
   // .env lives at the repo root (see .env.example)
   vite: { plugins: [joinShell()], envDir: '..' },
+  devToolbar: { enabled: false },
 });

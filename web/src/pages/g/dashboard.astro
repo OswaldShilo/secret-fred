@@ -36,18 +36,17 @@ import { loadingView } from '../../lib/views';
       .map((m: LobbyMember) => {
         const ex = exNames(m.sub);
         const slip = !drawn
-          ? '<span class="muted">—</span>'
+          ? '<span class="muted">Waiting</span>'
           : m.slipStatus === 'updated'
             ? '<span class="chip chip-warn">Updated</span>'
             : m.slipStatus === 'opened'
               ? '<span class="chip chip-ok">Opened</span>'
               : '<span class="chip">Sealed</span>';
-        return `<tr data-row="${esc(m.sub)}"><td><span class="who">${avatar(m)}${esc(m.name)}${m.isOrganizer ? ' <span class="chip" style="padding:2px 8px;font-size:12px">Organizer</span>' : ''}</span></td>
-      <td>${esc(m.city)}</td>
-      <td>${m.ready ? '<span class="chip chip-ok">' + ICON.check + ' Ready</span>' : '<span class="chip chip-warn">Pending</span>'}</td>
-      <td>${ex.length ? `<span class="muted" style="white-space:nowrap">${ex.slice(0, 2).map((x) => esc(nameOf(x))).join(', ')}${ex.length > 2 ? ` <b>+${ex.length - 2}</b>` : ''}</span>` : '<span class="muted">—</span>'}</td>
-      <td>${slip}</td>
-      <td style="text-align:right">${m.isOrganizer ? '' : `<button class="icon-btn" type="button" data-remove="${esc(m.sub)}" aria-label="Remove ${esc(m.name)} from the group">${ICON.trash}</button>`}</td></tr>`;
+        return `<tr data-row="${esc(m.sub)}"><td><span class="who">${avatar(m)}<span>${esc(m.name)}${m.isOrganizer ? ' <span class="chip" style="padding:2px 8px;font-size:12px">Organizer</span>' : ''}<span class="who-city">${esc(m.city)}</span></span></span></td>
+      <td data-label="Wishlist">${m.ready ? '<span class="chip chip-ok">' + ICON.check + ' Ready</span>' : '<span class="chip chip-warn">Pending</span>'}</td>
+      <td data-label="Apart from">${ex.length ? `<span class="muted" style="white-space:nowrap">${ex.slice(0, 2).map((x) => esc(nameOf(x))).join(', ')}${ex.length > 2 ? ` <b>+${ex.length - 2}</b>` : ''}</span>` : '<span class="muted">None</span>'}</td>
+      <td data-label="Slip">${slip}</td>
+      <td class="act" style="text-align:right">${m.isOrganizer ? '' : `<button class="icon-btn" type="button" data-remove="${esc(m.sub)}" aria-label="Remove ${esc(m.name)} from the group">${ICON.trash}</button>`}</td></tr>`;
       })
       .join('');
   }
@@ -97,7 +96,7 @@ import { loadingView } from '../../lib/views';
       <div style="display:flex;flex-direction:column;gap:24px;min-width:0">
         <section class="card panel" aria-labelledby="mh">
           <div class="panel-head"><h2 id="mh">Members <span class="count">${n}</span></h2><span class="muted" style="font-size:14px">${ready} of ${n} wishlists ready</span></div>
-          <div class="table-wrap"><table><thead><tr><th>Name</th><th>City</th><th>Wishlist</th><th>Kept apart from</th><th>Slip</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody id="rows">${rowsHTML()}</tbody></table></div>
+          <div class="table-wrap"><table class="members-table"><thead><tr><th>Name</th><th>Wishlist</th><th>Kept apart from</th><th>Slip</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody id="rows">${rowsHTML()}</tbody></table></div>
           <form class="form-row" id="addForm" autocomplete="off">
             <div class="field"><label for="lateLink">Add someone${G.drawn ? ' (late joiner)' : ''}</label><input class="input" id="lateLink" readonly value="${esc(joinLink())}"></div>
             <button class="btn btn-ghost btn-sm" type="submit">${ICON.copy} Copy invite</button>
