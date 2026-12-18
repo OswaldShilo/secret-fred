@@ -1,0 +1,1111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secret Fredrick · Secret Santa, sorted</title>
+<meta name="description" content="Secret Fredrick: a Secret Santa for friends in different cities. Private wishlists, smart exclusions, dropouts without drama and a receipt that proves the draw was fair.">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --red:#C8323A; --red-d:#A9262E; --pine:#1F4D3A; --pine-2:#1F6B4F; --pine-3:#173B2C;
+  --gold:#F2B33D; --gold-d:#C98A1E; --cream:#FFF8EF; --cream-2:#FFF1DE; --ink:#2B1B17;
+  --muted:#6B5A50; --line:#EFE2D0; --card:#FFFFFF; --ok:#2E7D4F; --ok-bg:#E3F3E8; --warn-bg:#FDF0D5;
+  --r-lg:24px; --r-md:16px; --shadow:0 1px 2px rgba(43,27,23,.06),0 8px 24px rgba(43,27,23,.06);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--cream);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3,.display{font-family:Fredoka,system-ui,sans-serif;font-weight:600;line-height:1.08;margin:0}
+p{margin:0}
+button,input,select{font:inherit;color:inherit}
+a{color:var(--red)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* buttons & controls */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 22px;border-radius:14px;border:0;cursor:pointer;font-family:Fredoka,system-ui,sans-serif;font-weight:600;font-size:17px;text-decoration:none;transition:transform .15s ease,background .15s ease,box-shadow .15s ease}
+.btn:active{transform:translateY(1px) scale(.99)}
+.btn-red{background:var(--red);color:#fff;box-shadow:0 6px 16px rgba(200,50,58,.28)}
+.btn-red:hover{background:var(--red-d)}
+.btn-ghost{background:transparent;border:1.5px solid var(--line);color:var(--ink)}
+.btn-ghost:hover{background:#fff}
+.btn-cream{background:var(--cream);color:var(--pine)}
+.btn-outline-light{background:transparent;border:1.5px solid rgba(255,248,239,.45);color:var(--cream)}
+.btn-sm{min-height:44px;padding:0 16px;font-size:15px;border-radius:12px}
+.btn-block{width:100%}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.icon-btn{width:44px;height:44px;border-radius:12px;border:0;background:transparent;display:inline-grid;place-items:center;cursor:pointer;color:var(--muted)}
+.icon-btn:hover{background:var(--cream-2);color:var(--red)}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:14px;font-weight:600}
+.input,.select{min-height:48px;padding:0 14px;border-radius:12px;border:1.5px solid var(--line);background:#fff;outline:none;width:100%}
+.input:focus,.select:focus{border-color:var(--pine-2);box-shadow:0 0 0 3px rgba(31,107,79,.15)}
+.input-icon{position:relative}
+.input-icon svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--muted)}
+.input-icon .input{padding-left:42px}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+
+.chip{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;border:1.5px solid var(--line);background:#fff;font-size:14px;font-weight:500;white-space:nowrap}
+.chip-ok{background:var(--ok-bg);border-color:transparent;color:var(--ok);font-weight:600}
+.chip-warn{background:var(--warn-bg);border-color:transparent;color:#8A5A00;font-weight:600}
+.chip-red{background:#FBE4E5;border-color:transparent;color:var(--red-d);font-weight:600}
+.chip-pine{background:rgba(255,248,239,.12);border-color:transparent;color:var(--cream)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow)}
+.eyebrow{font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--red)}
+.muted{color:var(--muted)}
+
+/* top bar */
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 24px;background:rgba(255,248,239,.9);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.brand{display:inline-flex;align-items:center;gap:10px;white-space:nowrap;text-decoration:none;color:var(--pine);font-family:Fredoka,system-ui,sans-serif;font-weight:600;font-size:22px}
+.demo{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.demo-label{font-size:13px;font-weight:600;color:var(--muted)}
+.demo .select{min-height:40px;width:auto;font-size:14px;padding:0 10px}
+
+/* landing */
+.landing{max-width:1180px;margin:0 auto;padding:48px 24px 72px;display:flex;flex-direction:column;gap:56px}
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:48px;align-items:center}
+.hero h1{font-size:clamp(40px,6vw,68px);color:var(--ink)}
+.hero h1 span{color:var(--red)}
+.hero-art{position:relative;border-radius:32px;background:var(--pine);min-height:460px;display:grid;place-items:center;overflow:hidden}
+.features{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.feature{padding:24px;display:flex;flex-direction:column;gap:10px}
+.feature h3{font-size:22px}
+.feature .ico{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:var(--cream-2);color:var(--red)}
+.flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.flow-step{padding:18px;border-radius:18px;background:#fff;border:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.flow-step b{font-family:Fredoka,system-ui,sans-serif;font-weight:600;font-size:18px}
+.flow-step .n{width:28px;height:28px;border-radius:50%;background:var(--gold);display:grid;place-items:center;font-weight:700;font-size:14px}
+
+/* dashboard */
+.dash{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:calc(100vh - 65px)}
+.side{background:var(--pine);color:var(--cream);padding:24px 16px;display:flex;flex-direction:column;gap:6px;position:relative;overflow:hidden}
+.side a{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 14px;border-radius:12px;color:var(--cream);text-decoration:none;font-weight:500;opacity:.85}
+.side a:hover{background:rgba(255,248,239,.08);opacity:1}
+.side a.active{background:rgba(255,248,239,.14);opacity:1;font-weight:600}
+.side .side-title{font-size:12px;font-weight:700;letter-spacing:.12em;opacity:.6;padding:8px 14px}
+.main{padding:32px;display:flex;flex-direction:column;gap:24px;min-width:0}
+.main-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.main-head h1{font-size:44px}
+.grid-2{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:24px;align-items:start}
+.panel{padding:24px;display:flex;flex-direction:column;gap:16px}
+.panel h2{font-size:24px}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.count{display:inline-grid;place-items:center;min-width:26px;height:26px;padding:0 6px;border-radius:999px;background:var(--gold);font-size:13px;font-weight:700;font-family:Inter,sans-serif;margin-left:6px;vertical-align:middle}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;font-weight:600;color:var(--muted);padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+.who{display:flex;align-items:center;gap:10px;font-weight:600}
+.avatar{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:700;flex-shrink:0}
+.row-leaving{animation:leave .5s ease forwards}
+@keyframes leave{to{opacity:0;transform:translateX(24px)}}
+.form-row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.form-row>*{flex:1 1 140px}
+.form-row>.btn{flex:0 0 auto}
+.excl-list{display:flex;flex-wrap:wrap;gap:8px}
+.excl-list .chip button{border:0;background:transparent;cursor:pointer;color:var(--muted);width:24px;height:24px;display:grid;place-items:center;border-radius:50%;margin-right:-6px}
+.excl-list .chip button:hover{background:var(--cream-2);color:var(--red)}
+
+.draw-card{background:var(--pine);color:var(--cream);border-radius:var(--r-lg);padding:24px;display:flex;flex-direction:column;gap:14px;position:relative;overflow:hidden}
+.draw-card h2{font-size:24px}
+.badge-valid{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:var(--gold);color:var(--ink);font-size:13px;font-weight:700}
+.receipt{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;border-radius:14px;background:rgba(0,0,0,.18);font-size:14px}
+.receipt code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--gold);font-size:14px}
+.hash-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.hash-list code{font-family:ui-monospace,Menlo,monospace;font-size:12px;padding:6px 8px;border-radius:8px;background:var(--cream-2);color:var(--ink);overflow:hidden;text-overflow:ellipsis}
+.hash-list code.hit{background:var(--gold);font-weight:700}
+.stuck{background:#fff;color:var(--ink);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.stuck .who-row{display:flex;flex-wrap:wrap;gap:6px}
+.note{font-size:13px;color:var(--muted);padding:12px 14px;border-radius:12px;background:var(--cream-2)}
+.mobile-nav{display:none}
+
+/* participant column */
+.app-col{max-width:460px;margin:24px auto 40px;border-radius:32px;background:#FFFBF5;border:1px solid var(--line);box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column;min-height:760px}
+.screen{flex:1;padding:28px 24px 24px;display:flex;flex-direction:column;gap:18px}
+.screen.pine{background:var(--pine);color:var(--cream)}
+.screen .center{text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
+.screen h1{font-size:34px}
+.tabbar{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);background:#fff}
+.tabbar a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:64px;text-decoration:none;color:var(--ink);font-size:13px;font-weight:500}
+.tabbar a.active{color:var(--red);font-weight:700}
+.wish-list{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:18px;background:#fff;overflow:hidden}
+.wish-item{display:flex;align-items:center;gap:10px;padding:0 6px 0 16px;min-height:56px;border-bottom:1px solid var(--line);font-weight:600}
+.wish-item:last-child{border-bottom:0}
+.wish-item span{flex:1}
+.wish-item .link{color:var(--pine-2)}
+
+/* envelope */
+.envelope{position:relative;width:100%;max-width:340px;aspect-ratio:340/230;margin:6px auto 0;border:0;padding:0;background:transparent;cursor:pointer;perspective:900px}
+.env-back{position:absolute;inset:0;border-radius:18px;background:#F7E9D4;box-shadow:0 18px 40px rgba(0,0,0,.25)}
+.env-front{position:absolute;inset:0;border-radius:18px;background:linear-gradient(#FFF4E6,#FFF4E6);clip-path:polygon(0 30%,50% 62%,100% 30%,100% 100%,0 100%)}
+.env-flap{position:absolute;left:0;right:0;top:0;height:62%;background:#F5E3C8;clip-path:polygon(0 0,100% 0,50% 100%);transform-origin:top center;transition:transform .6s cubic-bezier(.3,.7,.2,1);border-radius:18px 18px 0 0;z-index:2}
+.env-letter{position:absolute;left:8%;right:8%;top:10%;bottom:10%;border-radius:12px;background:#fff;transition:transform .6s cubic-bezier(.3,.7,.2,1) .25s;z-index:1}
+.seal{position:absolute;left:50%;top:62%;width:70px;height:70px;margin:-35px 0 0 -35px;z-index:3;transition:transform .35s ease,opacity .35s ease}
+.envelope:hover .seal{transform:scale(1.06) rotate(-6deg)}
+.envelope.open .env-flap{transform:rotateX(180deg);z-index:0}
+.envelope.open .seal{transform:scale(0) rotate(40deg);opacity:0}
+.envelope.open .env-letter{transform:translateY(-38%)}
+.pulse{animation:pulse 1.8s ease-in-out infinite}
+@keyframes pulse{50%{transform:scale(1.07)}}
+.sparkle{position:absolute;animation:twinkle 1.6s ease-in-out infinite}
+@keyframes twinkle{50%{opacity:.25;transform:scale(.8)}}
+
+.reveal-card{background:var(--cream);color:var(--ink);border-radius:22px;padding:24px;display:flex;flex-direction:column;gap:12px;text-align:center;animation:rise .6s cubic-bezier(.2,.8,.2,1)}
+.reveal-card .name{font-size:60px;color:var(--pine);font-family:Fredoka,system-ui,sans-serif;font-weight:700;line-height:1}
+.reveal-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+@keyframes rise{from{transform:translateY(30px) scale(.96);opacity:0}}
+.confetti{position:fixed;top:-20px;width:10px;height:14px;border-radius:2px;z-index:60;pointer-events:none;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+.banner{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:16px;background:var(--gold);color:var(--ink);font-size:14px;font-weight:500}
+
+/* toasts */
+.toasts{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);display:flex;flex-direction:column;gap:10px;z-index:50;width:min(560px,calc(100% - 32px))}
+.toast{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:16px;background:var(--ink);color:var(--cream);box-shadow:0 12px 32px rgba(0,0,0,.25);font-size:15px;animation:rise .4s cubic-bezier(.2,.8,.2,1)}
+.toast .dot{width:22px;height:22px;border-radius:50%;background:var(--gold);display:grid;place-items:center;color:var(--ink);flex-shrink:0}
+.toast.out{opacity:0;transform:translateY(10px);transition:all .3s ease}
+
+.snow{position:absolute;inset:0;pointer-events:none}
+.ring-wrap{display:flex;justify-content:center;flex-wrap:wrap;gap:10px}
+.ring-loop{stroke-dasharray:var(--len);stroke-dashoffset:var(--len);animation:draw-loop 1.4s ease forwards}
+@keyframes draw-loop{to{stroke-dashoffset:0}}
+.orn{animation:pop .4s cubic-bezier(.3,1.6,.5,1) backwards}
+@keyframes pop{from{transform:scale(0)}}
+.shake{animation:shake .5s ease-in-out infinite}
+@keyframes shake{25%{transform:rotate(-4deg)}75%{transform:rotate(4deg)}}
+
+
+/* ---- Secret Fredrick additions ---- */
+.join-card{padding:20px;display:flex;flex-direction:column;gap:12px;max-width:580px}
+.join-row{display:flex;gap:10px;flex-wrap:wrap}
+.code-input{flex:1 1 160px;width:auto;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:20px;letter-spacing:.3em;text-transform:uppercase;font-weight:700}
+.code-input::placeholder{color:#C9B8A6}
+.float-chip{position:absolute;z-index:2;display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:14px;background:rgba(255,248,239,.16);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,248,239,.3);color:#FFF8EF;font-size:14px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.15);animation:floaty 5s ease-in-out infinite}
+.float-chip code{color:var(--gold);font-family:ui-monospace,Menlo,monospace}
+.float-chip .mini{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;background:#F3E6F5;color:#7A3E87}
+@keyframes floaty{50%{transform:translateY(-8px)}}
+.fred3d{position:relative;flex-shrink:0}
+.fred3d>svg{width:100%;height:100%;display:block;transition:opacity .4s}
+.fred3d canvas{position:absolute;inset:0;width:100%!important;height:100%!important;opacity:0;transition:opacity .5s;cursor:grab;touch-action:pan-y}
+.fred3d canvas:active{cursor:grabbing}
+.fred3d.ready canvas{opacity:1}
+.fred3d.ready>svg{opacity:0}
+.btn-pine{background:var(--pine);color:#fff}
+.btn-pine:hover{background:var(--pine-3)}
+.lobby-page{max-width:1240px;margin:0 auto;padding:32px 24px 64px;display:flex;flex-direction:column;gap:24px}
+.lobby-grid{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:24px;align-items:stretch}
+.qr-card{align-items:center;text-align:center}
+.qr-box{width:min(300px,100%);aspect-ratio:1;background:var(--cream);border-radius:22px;padding:12px;border:1px solid var(--line)}
+.qr-box svg{width:100%;height:100%;display:block}
+.code-big{font-family:Fredoka,system-ui,sans-serif;font-weight:700;font-size:46px;line-height:1;letter-spacing:.3em;margin-right:-.3em;color:var(--pine)}
+.btn-row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:100%}
+.btn-row .btn{flex:1 1 200px;white-space:nowrap}
+.toggle-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding-top:16px;border-top:1px solid var(--line);cursor:pointer;text-align:left;font-weight:500;position:relative}
+.toggle-row input{position:absolute;opacity:0;width:1px;height:1px}
+.switch{width:50px;height:30px;border-radius:999px;background:#E9DCC9;position:relative;transition:background .2s;flex-shrink:0}
+.switch::after{content:'';position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
+.toggle-row input:checked+.switch{background:var(--pine-2)}
+.toggle-row input:checked+.switch::after{transform:translateX(20px)}
+.toggle-row input:focus-visible+.switch{outline:3px solid var(--gold);outline-offset:2px}
+.lobby-card{background:var(--pine);color:var(--cream);border-radius:var(--r-lg);padding:24px;position:relative;overflow:hidden;display:flex;flex-direction:column;gap:12px}
+.lobby-card h2{font-size:30px;position:relative}
+.ring-lobby{position:relative;margin:0 auto;width:min(500px,100%);aspect-ratio:1}
+.ring-lobby>svg.dots{position:absolute;inset:0;width:100%;height:100%}
+.ring-lobby .center3d{position:absolute;left:50%;top:50%;width:42%;aspect-ratio:220/250;transform:translate(-50%,-50%)}
+.slot{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:4px;font-size:14px;font-weight:600;width:96px;text-align:center}
+.slot .bub{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;font-family:Fredoka,system-ui,sans-serif;font-weight:700;font-size:22px;box-shadow:0 4px 12px rgba(0,0,0,.25)}
+.slot span{background:var(--pine);padding:0 6px;border-radius:6px}
+.slot.empty .bub{background:var(--pine);border:2px dashed rgba(255,248,239,.55);box-shadow:none}
+.slot.empty span{opacity:.8;font-weight:500}
+.slot.new .bub{animation:pop .6s cubic-bezier(.3,1.6,.5,1)}
+.feed{list-style:none;margin:0;padding:12px 0 0;border-top:1px solid rgba(255,248,239,.25);display:flex;flex-direction:column;gap:6px;font-size:15px;position:relative}
+.feed li{display:flex;align-items:center;gap:10px}
+.feed li::before{content:'';width:10px;height:10px;border-radius:50%;background:#7EE2A8;flex-shrink:0}
+.feed .when{opacity:.7;font-weight:400}
+.viewfinder{position:relative;width:100%;max-width:340px;aspect-ratio:1;margin:0 auto;border-radius:26px;overflow:hidden;background:#0d2a1f}
+.viewfinder video{width:100%;height:100%;object-fit:cover;display:block}
+.corner{position:absolute;width:58px;height:58px;border:6px solid var(--gold)}
+.corner.tl{left:18px;top:18px;border-right:0;border-bottom:0;border-radius:20px 0 0 0}
+.corner.tr{right:18px;top:18px;border-left:0;border-bottom:0;border-radius:0 20px 0 0}
+.corner.bl{left:18px;bottom:18px;border-right:0;border-top:0;border-radius:0 0 0 20px}
+.corner.br{right:18px;bottom:18px;border-left:0;border-top:0;border-radius:0 0 20px 0}
+.scanline{position:absolute;left:14%;right:14%;height:3px;border-radius:3px;background:var(--gold);box-shadow:0 0 14px var(--gold);top:20%;animation:scan 2.2s ease-in-out infinite alternate}
+@keyframes scan{to{top:78%}}
+.topnav{display:flex;align-items:center;gap:18px}
+.topnav a{color:var(--ink);text-decoration:none;font-weight:500;font-size:15px}
+.topnav a:hover{color:var(--red)}
+@media (max-width:900px){.lobby-grid{grid-template-columns:minmax(0,1fr)}.topnav{display:none}.code-big{font-size:36px}}
+@media (max-width:520px){.slot{width:72px;font-size:12px}.slot .bub{width:44px;height:44px;font-size:18px}.float-chip{font-size:12px;padding:8px 10px}}
+
+@media (max-width:1080px){.grid-2{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:900px){
+  .hero{grid-template-columns:minmax(0,1fr)}
+  .hero-art{min-height:360px}
+  .features{grid-template-columns:minmax(0,1fr)}
+  .flow{grid-template-columns:minmax(0,1fr)}
+  .dash{grid-template-columns:minmax(0,1fr)}
+  .side{display:none}
+  .mobile-nav{display:flex;gap:8px;overflow-x:auto}
+  .main{padding:20px 16px}
+  .main-head h1{font-size:34px}
+}
+@media (max-width:520px){
+  .topbar{padding:10px 14px;gap:8px}
+  .demo-label{display:none}
+  .brand{font-size:17px;gap:6px}
+  .brand svg{width:22px;height:22px}
+  .demo{flex-wrap:nowrap;gap:6px}
+  .demo .select{max-width:104px;padding:0 6px;font-size:13px}
+  #reset{padding:0 12px;font-size:14px}
+  .hide-sm{display:none}
+  .app-col{margin:0;border-radius:0;border:0;min-height:calc(100vh - 61px)}
+  .hash-list{grid-template-columns:minmax(0,1fr)}
+}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .ring-loop{stroke-dashoffset:0}
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#/" aria-label="Secret Fredrick home">
+    <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="12" width="24" height="16" rx="3" fill="none" stroke="#F2B33D" stroke-width="2.6"/><rect x="2.5" y="8" width="27" height="6" rx="2" fill="none" stroke="#F2B33D" stroke-width="2.6"/><path d="M16 8v20" stroke="#F2B33D" stroke-width="2.6"/><path d="M16 8c-2-5-8-5-7-1 1 2 4 1 7 1zm0 0c2-5 8-5 7-1-1 2-4 1-7 1z" fill="none" stroke="#F2B33D" stroke-width="2.4" stroke-linejoin="round"/></svg>
+    Secret Fredrick
+  </a>
+  <nav class="topnav" aria-label="Main"><a href="#how">How it works</a><a href="#fair">Fairness</a><a href="#/create" data-as="m1">Start a group</a></nav>
+  <div class="demo">
+    <label class="demo-label" for="viewer">Demo · viewing as</label>
+    <select id="viewer" class="select"></select>
+    <button class="btn btn-ghost btn-sm" id="reset" type="button">Reset<span class="hide-sm"> demo</span></button>
+  </div>
+</header>
+<main id="app"></main>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<noscript><p style="padding:24px">Secret Fredrick needs JavaScript to run the draw.</p></noscript>
+
+<script src="vendor/qrcode.js"></script>
+<script>
+(function(){
+'use strict';
+
+/* ---------- constants ---------- */
+const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ORDER_BY = {Pune:'Dec 22',Mumbai:'Dec 22',Bengaluru:'Dec 21',Kochi:'Dec 21',Chennai:'Dec 21',Hyderabad:'Dec 21',Delhi:'Dec 20',Kolkata:'Dec 20',Jaipur:'Dec 20',Guwahati:'Dec 19'};
+const CITIES = Object.keys(ORDER_BY);
+const AV = ['#FBE4E5','#E3F3E8','#FDF0D5','#E6EEF8','#F3E6F5','#E8F1EC'];
+const AV_INK = ['#A9262E','#2E7D4F','#8A5A00','#2F5D8A','#7A3E87','#1F4D3A'];
+const STORE = 'secret-fredrick-demo-v1';
+
+/* ---------- state ---------- */
+function seed(){
+  return {
+    group:{name:'Friends of 2026',budget:800,date:'Dec 25',code:'FRND26',organizer:'m1',expected:8,locked:false},
+    members:[
+      {id:'m1',name:'Priya',city:'Pune',wishlist:['Fountain pen','Masala chai sampler','Woollen socks'],address:'14 FC Road, Pune'},
+      {id:'m2',name:'Aditi',city:'Pune',wishlist:['Plant pot','Sketchbook'],address:'7 Baner Road, Pune'},
+      {id:'m3',name:'Rohan',city:'Pune',wishlist:['Board game','Coffee beans'],address:'7 Baner Road, Pune'},
+      {id:'m4',name:'Meera',city:'Kochi',wishlist:['Ceramic mug','Canvas tote bag','Reading lamp'],address:'22 MG Road, Kochi'},
+      {id:'m5',name:'Kabir',city:'Delhi',wishlist:[],address:''},
+      {id:'m6',name:'Ananya',city:'Bengaluru',wishlist:['Scented candle','Paperback by a new author'],address:'3 Indiranagar, Bengaluru'},
+      {id:'m7',name:'Arjun',city:'Bengaluru',wishlist:['Cycling gloves'],address:'3 Indiranagar, Bengaluru'},
+      {id:'m8',name:'Dev',city:'Mumbai',wishlist:[],address:''}
+    ],
+    exclusions:[['m2','m3'],['m6','m7']],
+    draw:null, stuck:null, opened:{}, updated:{}, nextId:9, viewer:'m1', joinedNew:null, feed:[], lastJoin:null
+  };
+}
+let S;
+try{ S = JSON.parse(localStorage.getItem(STORE)) || seed(); }catch(e){ S = seed(); }
+function save(){ try{ localStorage.setItem(STORE, JSON.stringify(S)); }catch(e){} }
+let flashPose = null, drawing = false, revealing = false;
+
+/* ---------- helpers ---------- */
+const $ = (s,r=document)=>r.querySelector(s);
+const esc = s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const byId = id=>S.members.find(m=>m.id===id);
+const nameOf = id=>(byId(id)||{}).name||'?';
+const ids = ()=>S.members.map(m=>m.id);
+const isOrganizer = id=>id===S.group.organizer;
+function shuffle(a){ for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
+function avatar(m){ const i=(parseInt(m.id.slice(1))||0)%AV.length; return `<span class="avatar" style="background:${AV[i]};color:${AV_INK[i]}" aria-hidden="true">${esc(m.name[0]||'?')}</span>`; }
+function listNames(arr){ const n=arr.map(nameOf); if(n.length<=1) return n.join(''); return n.slice(0,-1).join(', ')+' and '+n[n.length-1]; }
+const excluded=(a,b)=>S.exclusions.some(([x,y])=>(x===a&&y===b)||(x===b&&y===a));
+const allowed=(g,r)=>g!==r && !excluded(g,r);
+
+function toast(msg,icon){
+  const t=document.createElement('div'); t.className='toast';
+  t.innerHTML=`<span class="dot">${icon||ICON.check}</span><span>${msg}</span>`;
+  $('#toasts').appendChild(t);
+  setTimeout(()=>{t.classList.add('out');setTimeout(()=>t.remove(),320);},4600);
+}
+function confetti(){
+  if(RM) return;
+  const cols=['#F2B33D','#C8323A','#FFF8EF','#1F6B4F'];
+  for(let i=0;i<36;i++){
+    const c=document.createElement('span'); c.className='confetti';
+    c.style.left=Math.random()*100+'vw'; c.style.background=cols[i%4];
+    c.style.animationDuration=(1.6+Math.random()*1.4)+'s'; c.style.animationDelay=(Math.random()*.4)+'s';
+    c.style.transform=`rotate(${Math.random()*360}deg)`;
+    document.body.appendChild(c); setTimeout(()=>c.remove(),3600);
+  }
+}
+
+/* ---------- crypto: fairness receipt ---------- */
+async function sha(text){
+  try{
+    const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
+    return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+  }catch(e){ // fallback for insecure contexts: FNV-1a based, demo only
+    let h=0x811c9dc5,o=''; for(let k=0;k<8;k++){ for(const ch of text+k){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)>>>0;} o+=h.toString(16).padStart(8,'0'); } return o;
+  }
+}
+const salt=()=>{ const a=new Uint8Array(8); (crypto.getRandomValues?crypto.getRandomValues(a):a.forEach((_,i)=>a[i]=Math.random()*256)); return [...a].map(b=>b.toString(16).padStart(2,'0')).join(''); };
+const commitText=(g,r,s)=>`${S.group.code}|${g}|${r}|${s}`;
+async function sealPairs(givers){
+  for(const g of givers){
+    S.draw.salts[g]=salt();
+    S.draw.hashes[g]=await sha(commitText(g,S.draw.pairs[g],S.draw.salts[g]));
+  }
+  for(const g of Object.keys(S.draw.hashes)) if(!(g in S.draw.pairs)){ delete S.draw.hashes[g]; delete S.draw.salts[g]; }
+  const list=Object.values(S.draw.hashes).sort();
+  S.draw.receipt=(await sha(list.join(''))).slice(0,10);
+}
+
+/* ---------- the draw ---------- */
+// 1) try for one loop through everyone (randomised DFS, fewest-options-first)
+function oneLoop(list){
+  const n=list.length; if(n<2) return null;
+  const order=shuffle(list.slice()); const start=order[0];
+  const path=[start], used=new Set([start]); let budget=200000;
+  const deg=x=>order.reduce((c,y)=>c+(!used.has(y)&&allowed(x,y)?1:0),0);
+  function dfs(){
+    if(--budget<0) return false;
+    const cur=path[path.length-1];
+    if(path.length===n) return allowed(cur,start);
+    const cands=shuffle(order.filter(x=>!used.has(x)&&allowed(cur,x)));
+    cands.sort((a,b)=>deg(a)-deg(b));
+    for(const c of cands){ path.push(c);used.add(c); if(dfs()) return true; path.pop();used.delete(c); }
+    return false;
+  }
+  if(!dfs()) return null;
+  const pairs={}; path.forEach((g,i)=>pairs[g]=path[(i+1)%n]); return pairs;
+}
+// 2) fall back to a perfect matching (several loops); if none exists, return Hall's witness
+function matchOrExplain(list){
+  const matchR={};
+  function tryG(g,seen){
+    for(const r of shuffle(list.filter(r=>allowed(g,r)))){
+      if(seen.has(r)) continue; seen.add(r);
+      if(!(r in matchR) || tryG(matchR[r],seen)){ matchR[r]=g; return true; }
+    }
+    return false;
+  }
+  const unmatched=list.filter(g=>!tryG(g,new Set()));
+  if(!unmatched.length){ const pairs={}; for(const r in matchR) pairs[matchR[r]]=r; return {pairs}; }
+  const Sset=new Set([unmatched[0]]), N=new Set(), q=[unmatched[0]];
+  while(q.length){ const g=q.shift(); for(const r of list) if(allowed(g,r)&&!N.has(r)){ N.add(r); const g2=matchR[r]; if(g2&&!Sset.has(g2)){Sset.add(g2);q.push(g2);} } }
+  return {hall:{S:[...Sset],N:[...N]}};
+}
+function cyclesOf(pairs){
+  const seen=new Set(), out=[];
+  for(const s of Object.keys(pairs)){ if(seen.has(s)) continue; let c=[],x=s; while(!seen.has(x)){seen.add(x);c.push(x);x=pairs[x];} out.push(c); }
+  return out;
+}
+async function runDraw(){
+  if(S.members.length<3){ toast('Add at least 3 people before the draw.',ICON.info); return; }
+  drawing=true; S.stuck=null; render();
+  await new Promise(r=>setTimeout(r,RM?0:1300));
+  const list=ids();
+  let pairs=oneLoop(list);
+  if(!pairs){ const m=matchOrExplain(list); if(m.hall){ drawing=false; S.draw=null; S.stuck=m.hall; save(); render(); return; } pairs=m.pairs; }
+  S.draw={pairs,salts:{},hashes:{},receipt:'',at:Date.now()}; S.opened={}; S.updated={};
+  await sealPairs(list);
+  drawing=false; save(); render();
+  toast(`Draw done. ${list.length} slips sealed, and nobody (you included) can see the pairs.`);
+}
+
+/* ---------- dropout & late joiner: local repair ---------- */
+async function removeMember(id){
+  const m=byId(id); if(!m) return;
+  if(isOrganizer(id)){ toast('The organizer can\'t leave their own group in this demo.',ICON.info); return; }
+  const row=document.querySelector(`[data-row="${id}"]`); if(row&&!RM){ row.classList.add('row-leaving'); await new Promise(r=>setTimeout(r,450)); }
+  let changed=[], full=false;
+  if(S.draw){
+    const P=S.draw.pairs; const g=Object.keys(P).find(k=>P[k]===id); const r=P[id];
+    delete P[id];
+    S.members=S.members.filter(x=>x.id!==id); S.exclusions=S.exclusions.filter(([a,b])=>a!==id&&b!==id);
+    if(S.members.length<3){ S.draw=null; }
+    else if(g!==r && allowed(g,r)){ P[g]=r; changed=[g]; }
+    else{
+      // two-slip swap: g takes x's recipient, x takes r
+      let done=false;
+      for(const x of shuffle(Object.keys(P).filter(k=>k!==g))){
+        const y=P[x];
+        if(g===r){ if(allowed(g,y)&&allowed(x,g)){ P[g]=y; P[x]=g; changed=[g,x]; done=true; break; } }
+        else if(allowed(g,y)&&allowed(x,r)){ P[g]=y; P[x]=r; changed=[g,x]; done=true; break; }
+      }
+      if(!done){
+        let pairs=oneLoop(ids()); if(!pairs){ const mm=matchOrExplain(ids()); pairs=mm.pairs||null; }
+        if(pairs){ S.draw.pairs=pairs; changed=ids(); full=true; } else { S.draw=null; }
+      }
+    }
+    if(S.draw){ await sealPairs(changed); changed.forEach(c=>{S.updated[c]=true; S.opened[c]=false;}); }
+  } else {
+    S.members=S.members.filter(x=>x.id!==id); S.exclusions=S.exclusions.filter(([a,b])=>a!==id&&b!==id);
+  }
+  delete S.opened[id]; delete S.updated[id];
+  if(S.viewer===id) S.viewer=S.group.organizer;
+  save();
+  if(S.draw){ flashPose='fix'; setTimeout(()=>{flashPose=null;render();},4200); }
+  render();
+  if(!S.draw && !full) toast(`${esc(m.name)} left the group.`,ICON.info);
+  else if(full) toast(`${esc(m.name)} left. No small fix existed, so every slip was redrawn and resealed.`,ICON.info);
+  else toast(`${esc(m.name)} left the group. Chain retied: ${changed.length} slip${changed.length>1?'s':''} updated, 0 secrets exposed.`);
+}
+async function addMember(name,city,opts={}){
+  name=name.trim(); if(!name){ toast('Add a name first.',ICON.info); return null; }
+  const id='m'+(S.nextId++); const m={id,name,city,wishlist:[],address:''}; S.members.push(m);
+  if(S.draw){
+    const P=S.draw.pairs; let done=false;
+    for(const x of shuffle(Object.keys(P))){ const y=P[x]; if(allowed(x,id)&&allowed(id,y)){ P[x]=id; P[id]=y; await sealPairs([x,id]); S.updated[x]=true; S.opened[x]=false; done=true; break; } }
+    if(!done){ const pairs=oneLoop(ids()); if(pairs){ S.draw.pairs=pairs; await sealPairs(ids()); ids().forEach(c=>{S.updated[c]=true;S.opened[c]=false;}); } }
+    S.updated[id]=false;
+    if(!opts.silent) toast(`${esc(name)} joined late. Spliced into the chain: 1 slip updated, 0 secrets exposed.`);
+  } else if(!opts.silent) toast(`${esc(name)} from ${esc(city)} added.`);
+  save(); return id;
+}
+function loadImpossible(){
+  // Meera and Dev may each only give to Kabir: 2 givers, 1 possible recipient
+  S.draw=null; S.stuck=null; S.opened={}; S.updated={};
+  if(!byId('m4')||!byId('m5')||!byId('m8')){ toast('Reset the demo first to load the impossible setup.',ICON.info); return; }
+  for(const a of ['m4','m8']) for(const m of S.members)
+    if(m.id!==a && m.id!=='m5' && !excluded(a,m.id)) S.exclusions.push([a,m.id]);
+  save(); render();
+  toast('Loaded a tricky setup. Now press "Run the draw".',ICON.info);
+}
+
+/* ---------- icons ---------- */
+const ICON={
+
+  camera:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>',
+  qr:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 17h3v3"/></svg>',
+  whatsapp:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1.2-1.3-1.8-1-.9.8a4 4 0 0 1-2.5-2.5l.8-.9-1-1.8z" fill="currentColor" stroke="none"/></svg>',
+  copy:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>',
+  arrow:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  check:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>',
+  info:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 8v.01M12 11v6"/></svg>',
+  home:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>',
+  heart:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-9-9a4.8 4.8 0 0 1 9-3 4.8 4.8 0 0 1 9 3c-2 4.6-9 9-9 9z"/></svg>',
+  gift:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="9" width="18" height="12" rx="1.5"/><path d="M2 9h20M12 9v12M12 9c-1.5-4-6-4-5.5-1S12 9 12 9zm0 0c1.5-4 6-4 5.5-1S12 9 12 9z"/></svg>',
+  users:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg>',
+  shield:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5L15.5 10"/></svg>',
+  shuffle:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>',
+  x:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  trash:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+  link:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
+  lock:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+  ban:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>',
+  plus:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+  star:'<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.4 6.9H22l-6 4.5 2.3 7.1L12 16l-6.3 4.5L8 13.4 2 8.9h7.6z" fill="#F2B33D"/></svg>'
+};
+
+/* ---------- Fredrick, the mascot (pure SVG) ---------- */
+function fredrick(pose,size,label){
+  pose=pose||'wave'; size=size||200;
+  const h=Math.round(size*250/220);
+  const A=s=>RM?'':s;
+  const sleeve=d=>`<path d="${d}" fill="none" stroke="#B82C34" stroke-width="24" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#C8323A" stroke-width="20" stroke-linecap="round"/>`;
+  const cuff=(x,y)=>`<circle cx="${x}" cy="${y}" r="12" fill="#FFF4E6"/>`;
+  const mit=(x,y)=>`<ellipse cx="${x}" cy="${y}" rx="12" ry="13" fill="#1F6B4F"/><ellipse cx="${x-3}" cy="${y-4}" rx="4" ry="3" fill="#2E8A66" opacity=".7"/>`;
+  const beard=[[80,100,15],[92,116,17],[110,124,19],[128,116,17],[140,100,15],[86,130,13],[110,140,15],[134,130,13],[110,106,20],[98,132,12],[122,132,12]];
+  const happy=pose!=='stuck';
+  const labels={wave:'Fredrick the Santa waving hello',shh:'Fredrick the Santa holding a finger to his lips',sealed:'Fredrick the Santa holding a sealed envelope',draw:'Fredrick the Santa shaking a brass bowl of name slips',fix:'Fredrick the Santa tying a ribbon between two ornaments',stuck:'Fredrick the Santa scratching his head, puzzled'};
+  let front='';
+  if(pose==='wave'){
+    front=sleeve('M66 132 Q50 160 58 184')+cuff(58,186)+mit(58,200)+
+      `<g>${A('<animateTransform attributeName="transform" type="rotate" values="0 156 132;-12 156 132;0 156 132" dur="1.6s" repeatCount="indefinite"/>')}${sleeve('M156 132 Q196 122 196 92')}${cuff(196,90)}${mit(198,74)}<ellipse cx="186" cy="79" rx="5" ry="7" fill="#1F6B4F"/></g>`;
+  }else if(pose==='shh'){
+    front=sleeve('M154 132 Q170 160 162 184')+cuff(162,186)+mit(162,200)+
+      sleeve('M66 140 Q62 124 90 124')+cuff(94,124)+`<ellipse cx="108" cy="126" rx="12" ry="11" fill="#1F6B4F"/><rect x="104" y="102" width="10" height="24" rx="5" fill="#1F6B4F"/><rect x="106" y="105" width="3" height="8" rx="1.5" fill="#2E8A66" opacity=".7"/>`;
+  }else if(pose==='sealed'){
+    front=sleeve('M64 132 Q54 160 76 170')+sleeve('M156 132 Q166 160 144 170')+
+      `<rect x="76" y="150" width="68" height="46" rx="6" fill="#FFF4E6" stroke="#E3CFB5" stroke-width="2"/><path d="M76 153 L110 176 L144 153" fill="none" stroke="#E3CFB5" stroke-width="2"/><circle cx="110" cy="176" r="9" fill="#C8323A"/><path d="M110 170.5l1.6 3.4 3.7.4-2.8 2.5.8 3.7-3.3-1.9-3.3 1.9.8-3.7-2.8-2.5 3.7-.4z" fill="#F2B33D"/>`+
+      mit(78,172)+mit(142,172);
+  }else if(pose==='draw'){
+    front=`<g>${A('<animateTransform attributeName="transform" type="translate" values="0 0;0 -8;0 0" dur="1s" repeatCount="indefinite"/>')}<rect x="88" y="146" width="13" height="30" rx="2" fill="#fff" stroke="#E3CFB5" transform="rotate(-14 94 160)"/><rect x="104" y="140" width="13" height="34" rx="2" fill="#fff" stroke="#E3CFB5"/><rect x="120" y="146" width="13" height="30" rx="2" fill="#fff" stroke="#E3CFB5" transform="rotate(14 126 160)"/></g>`+
+      `<path d="M62 174 Q110 162 158 174 Q152 218 110 220 Q68 218 62 174 Z" fill="#F2B33D" stroke="#C98A1E" stroke-width="2.5"/><ellipse cx="110" cy="174" rx="48" ry="8" fill="#D99A26"/><path d="M76 196 Q110 204 144 196" fill="none" stroke="#C98A1E" stroke-width="2"/>`+
+      sleeve('M62 132 Q48 162 66 176')+sleeve('M158 132 Q172 162 154 176')+mit(66,178)+mit(154,178);
+  }else if(pose==='fix'){
+    front=`<rect x="49" y="180" width="10" height="6" rx="1" fill="#C98A1E"/><circle cx="54" cy="200" r="14" fill="#F2B33D"/><circle cx="50" cy="195" r="4" fill="#fff" opacity=".5"/><rect x="161" y="180" width="10" height="6" rx="1" fill="#C98A1E"/><circle cx="166" cy="200" r="14" fill="#1F6B4F"/><circle cx="162" cy="195" r="4" fill="#fff" opacity=".35"/>`+
+      `<path d="M68 198 Q110 162 152 198" fill="none" stroke="#C8323A" stroke-width="5" stroke-linecap="round" stroke-dasharray="100" stroke-dashoffset="0">${A('<animate attributeName="stroke-dashoffset" values="100;0;0" keyTimes="0;.55;1" dur="2.4s" repeatCount="indefinite"/>')}</path>`+
+      sleeve('M64 132 Q74 162 96 172')+sleeve('M156 132 Q146 162 124 172')+mit(98,175)+mit(122,175);
+  }else if(pose==='stuck'){
+    front=sleeve('M154 132 Q170 160 162 184')+cuff(162,186)+mit(162,200)+
+      `<g>${A('<animateTransform attributeName="transform" type="translate" values="0 0;2 -3;0 0" dur=".6s" repeatCount="indefinite"/>')}${sleeve('M66 132 Q38 104 62 72')}${cuff(62,70)}${mit(64,56)}</g>`+
+      `<text x="174" y="54" font-size="40" font-weight="700" fill="#C8323A" font-family="Fredoka,system-ui,sans-serif">?</text>`;
+  }
+  const eyes=happy
+    ? `<g fill="none" stroke="#3A2620" stroke-width="3.6" stroke-linecap="round"><path d="M88 84 Q94 76 100 84"/><path d="M120 84 Q126 76 132 84"/></g>`
+    : `<circle cx="94" cy="82" r="4.5" fill="#3A2620"/><circle cx="126" cy="82" r="4.5" fill="#3A2620"/><circle cx="95.5" cy="80.5" r="1.4" fill="#fff"/><circle cx="127.5" cy="80.5" r="1.4" fill="#fff"/>`;
+  const brows=happy
+    ? `<g fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round"><path d="M86 70 Q94 64 102 69"/><path d="M118 69 Q126 64 134 70"/></g>`
+    : `<g fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round"><path d="M86 66 Q94 68 102 72"/><path d="M118 72 Q126 68 134 66"/></g>`;
+  return `<svg viewBox="0 0 220 250" width="${size}" height="${h}" role="img" aria-label="${esc(label||labels[pose])}">
+  <ellipse cx="110" cy="240" rx="66" ry="8" fill="#000" opacity=".12"/>
+  <g>${A('<animateTransform attributeName="transform" type="translate" values="0 0;0 -4;0 0" dur="3s" repeatCount="indefinite"/>')}
+   <ellipse cx="86" cy="229" rx="21" ry="10" fill="#4A2C22"/><ellipse cx="134" cy="229" rx="21" ry="10" fill="#4A2C22"/>
+   <rect x="77" y="200" width="22" height="26" fill="#B82C34"/><rect x="121" y="200" width="22" height="26" fill="#B82C34"/>
+   <path d="M60 150 Q58 120 84 114 L136 114 Q162 120 160 150 L166 200 Q168 214 152 214 L68 214 Q52 214 54 200 Z" fill="#C8323A"/>
+   <path d="M70 120 Q64 160 66 206" fill="none" stroke="#B82C34" stroke-width="3" opacity=".6"/>
+   <rect x="52" y="200" width="116" height="17" rx="8.5" fill="#FFF4E6"/>
+   <rect x="103" y="120" width="14" height="82" fill="#FFF4E6"/>
+   <rect x="56" y="168" width="108" height="15" rx="3" fill="#3A2620"/>
+   <rect x="97" y="164" width="26" height="22" rx="4" fill="none" stroke="#F2B33D" stroke-width="4"/>
+   <path d="M72 114 Q110 128 148 114 L150 128 Q110 144 70 128 Z" fill="#1F6B4F"/>
+   <g transform="rotate(-6 150 126)"><rect x="140" y="124" width="20" height="50" rx="5" fill="#1F6B4F"/><rect x="140" y="142" width="20" height="5" fill="#F2B33D"/><rect x="140" y="154" width="20" height="5" fill="#F2B33D"/><g stroke="#F2B33D" stroke-width="2.6" stroke-linecap="round"><path d="M144 174v8M150 174v8M156 174v8"/></g></g>
+   <circle cx="110" cy="84" r="36" fill="#F7CDAE"/>
+   <ellipse cx="74" cy="86" rx="6" ry="8" fill="#F2BC9C"/><ellipse cx="146" cy="86" rx="6" ry="8" fill="#F2BC9C"/>
+   ${beard.map(([x,y,r])=>`<circle cx="${x}" cy="${y}" r="${r+2}" fill="#EADBC8"/>`).join('')}
+   ${beard.map(([x,y,r])=>`<circle cx="${x}" cy="${y}" r="${r}" fill="#FFFFFF"/>`).join('')}
+   <ellipse cx="85" cy="95" rx="8" ry="5" fill="#F4A0A0" opacity=".75"/><ellipse cx="135" cy="95" rx="8" ry="5" fill="#F4A0A0" opacity=".75"/>
+   <ellipse cx="97" cy="104" rx="15" ry="8.5" fill="#fff" stroke="#EADBC8" stroke-width="1.6"/><ellipse cx="123" cy="104" rx="15" ry="8.5" fill="#fff" stroke="#EADBC8" stroke-width="1.6"/>
+   <circle cx="110" cy="97" r="8" fill="#EE8E83"/><circle cx="107.5" cy="94.5" r="2.4" fill="#fff" opacity=".6"/>
+   ${eyes}${brows}
+   <path d="M74 56 Q78 14 118 12 Q152 12 168 42 Q174 54 172 66 L160 64 Q158 48 146 38 Q150 50 148 56 Z" fill="#C8323A"/>
+   <path d="M90 40 Q104 24 126 24" fill="none" stroke="#fff" stroke-width="3" opacity=".25" stroke-linecap="round"/>
+   <rect x="68" y="50" width="84" height="20" rx="10" fill="#FFF4E6"/>
+   <circle cx="172" cy="68" r="12" fill="#FFF4E6"/>
+   ${front}
+  </g></svg>`;
+}
+
+
+/* 3D Fredrick slot: shows the SVG Fredrick until the 3D model is ready, then fades to the model */
+function fred3(anim,size,fallback,key,cls){
+  const h=Math.round(size*250/220);
+  return `<div class="fred3d ${cls||''}" data-anim="${anim}" data-key="${key||anim}" style="${cls?'':`width:${size}px;height:${h}px`}">${fredrick(fallback||'wave',size)}</div>`;
+}
+const CODE_CHARS='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const newCode=()=>Array.from({length:6},()=>CODE_CHARS[Math.floor(Math.random()*CODE_CHARS.length)]).join('');
+const appUrl=()=>location.href.split('#')[0];
+const joinLink=()=>appUrl()+'#/join/'+S.group.code;
+function ago(t){ const s=Math.round((Date.now()-t)/1000); if(s<45) return 'just now'; const m=Math.round(s/60); if(m<60) return m+' min ago'; return Math.round(m/60)+' h ago'; }
+
+/* real, scannable QR with rounded dots, rounded finder eyes and Fredrick in the middle (error correction H) */
+function qrSVG(text){
+  if(!window.qrcode) return '<p class="muted">QR library not loaded.</p>';
+  const q=qrcode(0,'H'); q.addData(text); q.make();
+  const n=q.getModuleCount(), c=10, pad=c*4, size=n*c+pad*2, ink='#1F4D3A';
+  const finder=(r,cc)=>(r<7&&cc<7)||(r<7&&cc>=n-7)||(r>=n-7&&cc<7);
+  const lo=Math.floor(n/2-n*0.13), hi=Math.ceil(n/2+n*0.13);
+  const logo=(r,cc)=>r>=lo&&r<hi&&cc>=lo&&cc<hi;
+  let dots='';
+  for(let r=0;r<n;r++) for(let cc=0;cc<n;cc++) if(q.isDark(r,cc)&&!finder(r,cc)&&!logo(r,cc)) dots+=`<circle cx="${pad+cc*c+c/2}" cy="${pad+r*c+c/2}" r="${c*0.47}"/>`;
+  const eye=(x,y)=>`<rect x="${x+c/2}" y="${y+c/2}" width="${c*6}" height="${c*6}" rx="${c*0.8}" fill="none" stroke="${ink}" stroke-width="${c}"/><rect x="${x+c*2}" y="${y+c*2}" width="${c*3}" height="${c*3}" rx="${c*0.4}" fill="${ink}"/>`;
+  const mid=size/2, lr=(hi-lo)*c/2;
+  const face=`<g transform="translate(${mid} ${mid}) scale(${lr/40})"><circle r="40" fill="#FFF8EF"/><circle r="36" fill="#fff" stroke="#EFE2D0" stroke-width="2"/>
+    <path d="M-26 -6 Q-24 -34 4 -36 Q26 -36 34 -14 L26 -10 Q22 -22 12 -24 Q20 -16 18 -8 Z" fill="#C8323A"/><circle cx="32" cy="-10" r="6" fill="#FFF8EF"/>
+    <circle cy="4" r="17" fill="#F7CDAE"/><rect x="-24" y="-12" width="44" height="10" rx="5" fill="#FFF8EF"/>
+    <circle cx="-12" cy="16" r="9" fill="#fff"/><circle cx="12" cy="16" r="9" fill="#fff"/><circle cy="22" r="11" fill="#fff"/>
+    <ellipse cx="-6" cy="12" rx="7" ry="4" fill="#fff"/><ellipse cx="6" cy="12" rx="7" ry="4" fill="#fff"/><circle cy="9" r="3.5" fill="#EE8E83"/>
+    <path d="M-10 2 Q-7 -2 -4 2 M4 2 Q7 -2 10 2" fill="none" stroke="#3A2620" stroke-width="2" stroke-linecap="round"/></g>`;
+  return `<svg viewBox="0 0 ${size} ${size}" role="img" aria-label="QR code that opens the invite to ${esc(S.group.name)}"><rect width="${size}" height="${size}" rx="${c*2}" fill="#FFF8EF"/><g fill="${ink}">${dots}</g>${eye(pad,pad)}${eye(pad+(n-7)*c,pad)}${eye(pad,pad+(n-7)*c)}${face}</svg>`;
+}
+
+/* ---------- ornament ring (the draw, without names) ---------- */
+function ringSVG(pairs){
+  const cyc=cyclesOf(pairs); const big=cyc.length===1; const R=big?84:46, sz=big?220:130;
+  return `<div class="ring-wrap">${cyc.map((c,ci)=>{
+    const n=c.length, cx=sz/2, cy=sz/2, len=Math.round(2*Math.PI*R);
+    const orn=c.map((_,i)=>{const a=-Math.PI/2+2*Math.PI*i/n, x=cx+R*Math.cos(a), y=cy+R*Math.sin(a);
+      return `<g class="orn" style="animation-delay:${(i*70)}ms;transform-origin:${x.toFixed(1)}px ${y.toFixed(1)}px"><rect x="${(x-3.5).toFixed(1)}" y="${(y-15).toFixed(1)}" width="7" height="5" rx="1" fill="#C98A1E"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${big?11:8}" fill="#F2B33D"/><circle cx="${(x-3).toFixed(1)}" cy="${(y-3).toFixed(1)}" r="${big?3.5:2.5}" fill="#fff" opacity=".55"/></g>`;}).join('');
+    return `<svg width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}" role="img" aria-label="A loop of ${n} gift slips, names hidden"><circle cx="${cx}" cy="${cy}" r="${R+14}" fill="#F2B33D" opacity=".08"/><circle class="ring-loop" style="--len:${len}" cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="#F2B33D" stroke-width="2.5" stroke-dasharray="${len}" transform="rotate(-90 ${cx} ${cy})"/>${orn}</svg>`;
+  }).join('')}</div>${cyc.length>1?`<p style="font-size:13px;opacity:.8;text-align:center">Valid draw in ${cyc.length} smaller loops (one big loop wasn't possible with these exclusions).</p>`:''}`;
+}
+const snow=(w,h,n)=>`<svg class="snow" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><g fill="#FFF8EF" opacity=".16">${Array.from({length:n},(_,i)=>`<circle cx="${(i*97)%w}" cy="${(i*61+30)%h}" r="${2+(i%3)}"/>`).join('')}</g></svg>`;
+const sparkle=(x,y,s,d)=>`<svg class="sparkle" style="left:${x};top:${y};animation-delay:${d}s" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0l2.6 9.4L24 12l-9.4 2.6L12 24l-2.6-9.4L0 12l9.4-2.6z" fill="#F2B33D"/></svg>`;
+
+/* ---------- views ---------- */
+function viewLanding(){
+  return `<div class="landing">
+  <section class="hero">
+    <div style="display:flex;flex-direction:column;gap:22px">
+      <p class="eyebrow">Secret Santa for friends in different cities</p>
+      <h1>Secret Santa, sorted.<br><span>Even from the organizer.</span></h1>
+      <p style="font-size:19px;max-width:560px" class="muted">Draw names privately with friends across India. Couples never get each other, a late dropout changes only one slip, and everyone gets a receipt proving the draw was fair.</p>
+      <form class="card join-card" id="codeForm" autocomplete="off">
+        <b class="display" style="font-size:22px">Join a group</b>
+        <div class="join-row">
+          <label class="sr-only" for="codeIn">Six-letter group code</label>
+          <input class="input code-input" id="codeIn" maxlength="6" placeholder="FRND26" autocapitalize="characters" spellcheck="false">
+          <button class="btn btn-red btn-sm" type="submit">Join</button>
+          <a class="btn btn-ghost btn-sm" href="#/scan">${ICON.camera} Scan QR</a>
+        </div>
+        <p class="muted" style="font-size:13px">Got the group's QR code? Point your phone camera at it and you'll land straight on the invite.</p>
+      </form>
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><a class="btn btn-red" href="#/create" data-as="m1">Start a group</a><span class="muted">Takes under a minute, free for everyone.</span></div>
+    </div>
+    <div class="hero-art">${snow(500,520,22)}${sparkle('14%','30%',22,0)}${sparkle('84%','16%',16,.5)}${sparkle('86%','72%',20,1)}
+      <div class="float-chip" style="left:5%;top:7%"><span class="mini">M</span>Meera joined from Kochi</div>
+      <div class="float-chip" style="right:5%;top:44%;animation-delay:1.2s">${ICON.check} Draw sealed</div>
+      <div class="float-chip" style="left:6%;bottom:7%;animation-delay:2.4s">${ICON.shield} Receipt <code>7c60c1bf4f</code></div>
+      <div style="position:relative">${fred3('Wave',320,'wave','hero')}</div>
+    </div>
+  </section>
+  <section id="how" style="display:flex;flex-direction:column;gap:18px">
+    <h2 style="font-size:32px">How it works</h2>
+    <div class="flow">
+      ${[['Create','Name the group, set a ₹ budget and the exchange date.'],['Invite','Show the QR or share one link on WhatsApp. Friends join with their phone number.'],['Wishlist','Everyone adds wishes and an address only their Santa will see.'],['Draw','Fredrick finds one loop through everyone that respects every exclusion.'],['Reveal','Each person breaks their own seal. Nobody else ever sees it.']].map((s,i)=>`<div class="flow-step"><span class="n">${i+1}</span><b>${s[0]}</b><span class="muted" style="font-size:14px">${s[1]}</span></div>`).join('')}
+    </div>
+  </section>
+  <section class="features" id="fair">
+    <div class="card feature"><span class="ico">${ICON.ban}</span><h3>Exclusions that just work</h3><p class="muted">Keep couples and housemates apart. If a draw is impossible, Fredrick names exactly who is stuck and which rule to relax.</p></div>
+    <div class="card feature"><span class="ico">${ICON.users}</span><h3>Dropouts without drama</h3><p class="muted">Someone leaves after the draw? Only the person who drew them gets a new slip. Nobody else is told anything.</p></div>
+    <div class="card feature"><span class="ico">${ICON.shield}</span><h3>Proof it was fair</h3><p class="muted">Each slip is sealed with a hash published at draw time. Anyone can check their own slip against the receipt.</p></div>
+  </section>
+  </div>`;
+}
+
+function viewCreate(){
+  return `<div class="app-col"><div class="screen">
+    <div class="center">${fred3('Wave',170,'wave','create')}<h1>Start a group</h1><p class="muted">Three details, then you get a QR code for everyone to scan.</p></div>
+    <form id="createForm" style="display:flex;flex-direction:column;gap:14px" autocomplete="off">
+      <div class="field"><label for="gName">Group name</label><input class="input" id="gName" required maxlength="40" value="Friends of 2026"></div>
+      <div class="form-row" style="gap:10px">
+        <div class="field"><label for="gBudget">Budget (₹)</label><input class="input" id="gBudget" type="number" min="100" step="50" value="800"></div>
+        <div class="field"><label for="gDate">Exchange on</label><select class="select" id="gDate"><option>Dec 24</option><option selected>Dec 25</option><option>Dec 31</option><option>Jan 1</option></select></div>
+      </div>
+      <div class="form-row" style="gap:10px">
+        <div class="field"><label for="gSize">How many people?</label><input class="input" id="gSize" type="number" min="3" max="60" value="8"></div>
+        <div class="field"><label for="gCity">Your city</label><select class="select" id="gCity">${CITIES.map(c=>`<option>${c}</option>`).join('')}</select></div>
+      </div>
+      <div class="field"><label for="gMe">Your name</label><input class="input" id="gMe" required maxlength="30" value="Priya"></div>
+      <button class="btn btn-red btn-block" type="submit">${ICON.qr} Create group and get the QR</button>
+    </form>
+  </div></div>`;
+}
+
+function viewLobby(){
+  const G=S.group, n=S.members.length, exp=Math.max(G.expected||n,n);
+  const slots=Array.from({length:exp},(_,i)=>{
+    const a=-Math.PI/2+2*Math.PI*i/exp, x=50+41*Math.cos(a), y=50+41*Math.sin(a), m=S.members[i];
+    if(!m) return `<div class="slot empty" style="left:${x}%;top:${y}%"><div class="bub"></div><span>Waiting…</span></div>`;
+    const k=(parseInt(m.id.slice(1))||0)%AV.length;
+    return `<div class="slot ${S.lastJoin===m.id?'new':''}" style="left:${x}%;top:${y}%"><div class="bub" style="background:${AV[k]};color:${AV_INK[k]}">${esc(m.name[0])}</div><span>${esc(m.name)}</span></div>`;
+  }).join('');
+  const feed=(S.feed||[]).slice(0,3).map(f=>{const m=byId(f.id); return m?`<li><span><b>${esc(m.name)}</b> joined from ${esc(m.city)} <span class="when">· ${ago(f.at)}</span></span></li>`:'';}).join('')||'<li><span>Waiting for the first scan…</span></li>';
+  const wa='https://wa.me/?text='+encodeURIComponent(`Join our Secret Santa "${G.name}" on Secret Fredrick. Budget ₹${G.budget}, exchange on ${G.date}. Tap ${joinLink()} or enter code ${G.code}.`);
+  return `<div class="lobby-page">
+    <div class="main-head"><div style="display:flex;flex-direction:column;gap:6px"><h1 style="font-size:44px">${esc(G.name)}</h1><p class="muted">${n} of ${exp} joined · Budget ₹${G.budget} · ${G.date}</p></div>
+      <a class="btn btn-red" href="#/dashboard">Continue to dashboard ${ICON.arrow}</a></div>
+    <div class="lobby-grid">
+      <section class="card panel qr-card" aria-labelledby="qrh">
+        <h2 id="qrh" style="font-size:30px">Invite your group</h2>
+        <div class="qr-box">${qrSVG(joinLink())}</div>
+        <p class="code-big" aria-label="Group code ${G.code.split('').join(' ')}">${G.code}</p>
+        <p class="muted">Scan with your phone camera to join</p>
+        <div class="btn-row"><a class="btn btn-pine" href="${wa}" target="_blank" rel="noopener">${ICON.whatsapp} Share on WhatsApp</a><button class="btn btn-ghost" type="button" id="copyLink">${ICON.copy} Copy link</button></div>
+        <label class="toggle-row"><span>Lock group when everyone's in</span><input type="checkbox" role="switch" id="lockT" ${G.locked?'checked':''}><span class="switch" aria-hidden="true"></span></label>
+        ${G.locked?'<p class="note" style="width:100%">Locked. The code and QR no longer let anyone join.</p>':''}
+      </section>
+      <section class="lobby-card" aria-labelledby="lh">${snow(700,700,18)}
+        <h2 id="lh">Lobby</h2>
+        <div class="ring-lobby">
+          <svg class="dots" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="41" fill="none" stroke="#F2B33D" stroke-width=".6" stroke-dasharray=".1 2.2" stroke-linecap="round"/></svg>
+          ${fred3('Wave',220,'wave','lobby','center3d')}
+          ${slots}
+        </div>
+        <ul class="feed" aria-live="polite">${feed}</ul>
+        <button class="btn btn-outline-light btn-sm" type="button" id="simJoin" style="align-self:flex-start;position:relative">Demo: simulate a friend scanning</button>
+      </section>
+    </div>
+  </div>`;
+}
+
+function viewScan(){
+  return `<div class="app-col"><div class="screen pine" style="position:relative;gap:20px">${snow(460,760,14)}
+    <h1 style="text-align:center;position:relative">Scan to join</h1>
+    <div class="viewfinder"><video id="cam" playsinline muted aria-label="Camera preview"></video><span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span><span class="scanline"></span></div>
+    <p id="scanMsg" class="display" style="text-align:center;font-size:22px;position:relative" aria-live="polite">Point at the group's QR code</p>
+    <a class="btn btn-cream btn-block" href="#/" id="typeCode" style="position:relative">Type a code instead</a>
+  </div></div>`;
+}
+
+function viewDashboard(){
+  const G=S.group, n=S.members.length, P=S.draw&&S.draw.pairs;
+  const ready=S.members.filter(m=>m.wishlist.length&&m.address).length;
+  const opened=Object.keys(S.opened).filter(k=>S.opened[k]).length;
+  const pose=flashPose||(drawing?'draw':S.stuck?'stuck':S.draw?'shh':'draw');
+  const exNames=id=>S.exclusions.filter(([a,b])=>a===id||b===id).map(([a,b])=>a===id?b:a);
+  const rows=S.members.map(m=>{
+    const ex=exNames(m.id);
+    const slip=!S.draw?'<span class="muted">—</span>':S.updated[m.id]?'<span class="chip chip-warn">Updated</span>':S.opened[m.id]?'<span class="chip chip-ok">Opened</span>':'<span class="chip">Sealed</span>';
+    return `<tr data-row="${m.id}"><td><span class="who">${avatar(m)}${esc(m.name)}${isOrganizer(m.id)?' <span class="chip" style="padding:2px 8px;font-size:12px">Organizer</span>':''}</span></td>
+      <td>${esc(m.city)}</td>
+      <td>${m.wishlist.length&&m.address?'<span class="chip chip-ok">'+ICON.check+' Ready</span>':'<span class="chip chip-warn">Pending</span>'}</td>
+      <td>${ex.length?`<span class="muted" style="white-space:nowrap">${ex.slice(0,2).map(x=>esc(nameOf(x))).join(', ')}${ex.length>2?` <b>+${ex.length-2}</b>`:''}</span>`:'<span class="muted">—</span>'}</td>
+      <td>${slip}</td>
+      <td style="text-align:right">${isOrganizer(m.id)?'':`<button class="icon-btn" type="button" data-remove="${m.id}" aria-label="Remove ${esc(m.name)} from the group">${ICON.trash}</button>`}</td></tr>`;
+  }).join('');
+  const opts=S.members.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('');
+  const stuck=S.stuck?`<div class="stuck">
+      <b style="font-family:Fredoka,sans-serif;font-size:19px">Fredrick can't make a valid draw</b>
+      <p style="font-size:15px">${esc(listNames(S.stuck.S))} can only give to ${S.stuck.N.length?esc(listNames(S.stuck.N)):'nobody'}. That's ${S.stuck.S.length} people for ${S.stuck.N.length} possible recipient${S.stuck.N.length===1?'':'s'}.</p>
+      <p class="muted" style="font-size:14px">Relax one of these rules:</p>
+      <div class="who-row">${S.exclusions.filter(([a,b])=>S.stuck.S.includes(a)||S.stuck.S.includes(b)).slice(0,4).map(([a,b])=>`<button class="chip" type="button" data-unex="${a},${b}" style="cursor:pointer;min-height:36px">Allow ${esc(nameOf(a))} ↔ ${esc(nameOf(b))}</button>`).join('')}</div>
+    </div>`:'';
+  const drawBody=drawing?`<div style="display:grid;place-items:center;padding:12px 0"><div class="${RM?'':'shake'}">${fredrick('draw',170)}</div><p style="text-align:center">Shaking the bowl… checking every exclusion.</p></div>`
+    : S.draw?`${ringSVG(P)}<div style="display:flex;justify-content:center;margin-top:-8px">${fredrick(pose,120)}</div>
+      <div class="receipt"><span>${ICON.shield} Fairness receipt</span><code>${S.draw.receipt}</code></div>
+      <p style="font-size:14px;opacity:.85">${n} slips sealed · ${opened} opened. You can see that the loop is valid, never who gave to whom.</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-outline-light btn-sm" type="button" id="redraw">Redraw everything</button><a class="btn btn-cream btn-sm" href="#/me/santa">Open my slip</a></div>`
+    : `<div style="display:grid;place-items:center">${fredrick(pose,150)}</div>${stuck}
+      <p style="font-size:15px;opacity:.9">${S.stuck?'Fix a rule above, then try again.':`${n} people, ${S.exclusions.length} exclusion${S.exclusions.length===1?'':'s'}. Fredrick looks for one loop through everyone.`}</p>
+      <button class="btn btn-red btn-block" type="button" id="run">${ICON.shuffle} Run the draw</button>`;
+  return `<div class="dash">
+  <nav class="side" aria-label="Organizer">${snow(240,900,14)}
+    <span class="side-title">ORGANIZER</span>
+    <a class="active" href="#/dashboard">${ICON.users} Group</a>
+    <a href="#/lobby">${ICON.qr} QR & lobby</a>
+    <a href="#/me/santa">${ICON.gift.replace(/26/g,'20')} My slip</a>
+    <a href="#receipt">${ICON.shield} Fairness receipt</a>
+    <a href="#/">${ICON.home.replace(/26/g,'20')} Home page</a>
+  </nav>
+  <div class="main">
+    <div class="mobile-nav"><a class="btn btn-ghost btn-sm" href="#/lobby">QR & lobby</a><a class="btn btn-ghost btn-sm" href="#/me/santa">My slip</a><a class="btn btn-ghost btn-sm" href="#receipt">Receipt</a></div>
+    <div class="main-head">
+      <div style="display:flex;flex-direction:column;gap:6px"><h1>${esc(G.name)}</h1><p class="muted">${n} people · Budget ₹${G.budget} · Exchange on ${G.date} · Invite code <b>${G.code}</b></p></div>
+      <a class="btn btn-red btn-sm" href="#/lobby">${ICON.qr} Share & QR</a>
+    </div>
+    <div class="grid-2">
+      <div style="display:flex;flex-direction:column;gap:24px;min-width:0">
+        <section class="card panel" aria-labelledby="mh">
+          <div class="panel-head"><h2 id="mh">Members <span class="count">${n}</span></h2><span class="muted" style="font-size:14px">${ready} of ${n} wishlists ready</span></div>
+          <div class="table-wrap"><table><thead><tr><th>Name</th><th>City</th><th>Wishlist</th><th>Kept apart from</th><th>Slip</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>${rows}</tbody></table></div>
+          <form class="form-row" id="addForm" autocomplete="off">
+            <div class="field"><label for="newName">Add someone${S.draw?' (late joiner)':''}</label><input class="input" id="newName" placeholder="Name" maxlength="30"></div>
+            <div class="field"><label for="newCity">City</label><select class="select" id="newCity">${CITIES.map(c=>`<option>${c}</option>`).join('')}</select></div>
+            <button class="btn btn-ghost btn-sm" type="submit">${ICON.plus} Add</button>
+          </form>
+        </section>
+        <section class="card panel" aria-labelledby="eh">
+          <div class="panel-head"><h2 id="eh">Exclusions</h2><button class="btn btn-ghost btn-sm" type="button" id="impossible">Try an impossible setup</button></div>
+          <p class="muted" style="font-size:15px">People in a pair never draw each other, in either direction.</p>
+          <div class="excl-list">${S.exclusions.length?S.exclusions.map(([a,b])=>`<span class="chip">${esc(nameOf(a))} ↔ ${esc(nameOf(b))}<button type="button" data-unex="${a},${b}" aria-label="Remove exclusion between ${esc(nameOf(a))} and ${esc(nameOf(b))}" ${S.draw?'disabled':''}>${ICON.x}</button></span>`).join(''):'<span class="muted">No exclusions yet.</span>'}</div>
+          ${S.draw?'<p class="note">Exclusions are locked once the draw is sealed. Redraw to change them.</p>':`<form class="form-row" id="exForm"><div class="field"><label for="exA">Keep</label><select class="select" id="exA">${opts}</select></div><div class="field"><label for="exB">apart from</label><select class="select" id="exB">${opts}</select></div><button class="btn btn-ghost btn-sm" type="submit">Keep apart</button></form>`}
+        </section>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:24px">
+        <section class="draw-card" aria-labelledby="dh">${snow(380,700,12)}
+          <div class="panel-head" style="position:relative"><h2 id="dh">Draw status</h2>${S.draw?`<span class="badge-valid">${ICON.check} Valid</span>`:S.stuck?'<span class="chip chip-red">Not possible yet</span>':'<span class="chip chip-pine">Not drawn</span>'}</div>
+          <div style="position:relative;display:flex;flex-direction:column;gap:14px">${drawBody}</div>
+        </section>
+        <section class="card panel" id="receipt" aria-labelledby="rh">
+          <h2 id="rh">Published receipt</h2>
+          ${S.draw?`<p class="muted" style="font-size:14px">One sealed hash per slip, sorted so position reveals nothing. Each person can prove their own slip is on this list. Nobody can read anyone else's.</p><div class="hash-list">${Object.values(S.draw.hashes).sort().map(h=>`<code title="${h}">${h.slice(0,14)}…</code>`).join('')}</div>`:'<p class="muted" style="font-size:15px">Appears the moment the draw is sealed.</p>'}
+          <p class="note">Demo note: in this prototype the pairs live in your browser. In the real app they live only in Lambda + DynamoDB, and the organizer's screen never receives them.</p>
+        </section>
+      </div>
+    </div>
+  </div></div>`;
+}
+
+function tabbar(active){
+  const t=(h,ic,l)=>`<a href="#/me/${h}" class="${active===h?'active':''}" ${active===h?'aria-current="page"':''}>${ic}${l}</a>`;
+  return `<nav class="tabbar" aria-label="App">${t('home',ICON.home,'Home')}${t('wishlist',ICON.heart,'Wishlist')}${t('santa',ICON.gift,'My Santa')}</nav>`;
+}
+function viewJoin(code){
+  const G=S.group;
+  if(code && code.toUpperCase()!==G.code) return `<div class="app-col"><div class="screen" style="justify-content:center;text-align:center;align-items:center">${fredrick('stuck',170)}<h1>No group with that code</h1><p class="muted">Check the 6 letters with your organizer, or scan their QR code.</p><a class="btn btn-red" href="#/">Try another code</a></div></div>`;
+  if(G.locked) return `<div class="app-col"><div class="screen" style="justify-content:center;text-align:center;align-items:center">${fredrick('shh',170)}<h1>This group is locked</h1><p class="muted">${esc(nameOf(G.organizer))} closed joining for ${esc(G.name)}. Ask them to unlock it if you were left out.</p><a class="btn btn-ghost" href="#/">Back</a></div></div>`;
+  return `<div class="app-col"><div class="screen" style="justify-content:center">
+    <div class="center">
+      <span class="brand" style="font-size:26px">Secret Fredrick</span>
+      <div style="position:relative">${sparkle('-8%','20%',18,0)}${sparkle('96%','34%',14,.6)}${fred3('Wave',200,'wave','join')}</div>
+      <h1 style="font-size:28px">${esc(nameOf(G.organizer))} invited you to</h1>
+      <p class="display" style="font-size:38px;color:var(--pine)">${esc(G.name)}</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><span class="chip">${S.members.length} people</span><span class="chip">Budget ₹${G.budget}</span><span class="chip">${G.date}</span></div>
+    </div>
+    <form id="joinForm" style="display:flex;flex-direction:column;gap:12px" autocomplete="off">
+      <div class="field"><label for="jName">Your name</label><input class="input" id="jName" required maxlength="30" placeholder="e.g. Neha"></div>
+      <div class="form-row" style="gap:10px">
+        <div class="field"><label for="jCity">City</label><select class="select" id="jCity">${CITIES.map(c=>`<option>${c}</option>`).join('')}</select></div>
+        <div class="field"><label for="jPhone">Phone</label><input class="input" id="jPhone" inputmode="tel" placeholder="+91 98xxx xxxxx" value="+91 "></div>
+      </div>
+      <p class="muted" style="font-size:13px">We'll text a one-time code (Cognito). In this demo, any number works.</p>
+      <button class="btn btn-red btn-block" type="submit">Join with phone number</button>
+    </form>
+  </div></div>`;
+}
+function viewMe(tab){
+  const me=byId(S.viewer); if(!me) return viewJoin();
+  const G=S.group;
+  if(tab==='wishlist'){
+    return `<div class="app-col"><div class="screen">
+      <div class="center"><h1>Private wishlist</h1>${fred3('Shh',170,'shh','wish')}</div>
+      <div class="wish-list" id="wl">${me.wishlist.length?me.wishlist.map((w,i)=>`<div class="wish-item"><span>${esc(w)}</span><span class="link">${ICON.link}</span><button class="icon-btn" type="button" data-delwish="${i}" aria-label="Remove ${esc(w)}">${ICON.x}</button></div>`).join(''):'<div class="wish-item"><span class="muted" style="font-weight:500">No wishes yet. Add two or three.</span></div>'}</div>
+      <form class="form-row" id="wishForm" autocomplete="off"><div class="field"><label class="sr-only" for="wNew">New wish</label><input class="input" id="wNew" placeholder="Add a wish or paste a link" maxlength="60"></div><button class="btn btn-ghost btn-sm" type="submit">${ICON.plus} Add</button></form>
+      <div class="field"><label for="addr">Delivery address</label><div class="input-icon">${ICON.lock}<input class="input" id="addr" value="${esc(me.address)}" placeholder="Flat, street, city, PIN"></div></div>
+      <p class="muted" style="text-align:center;font-size:14px">Only your Santa sees this. Not even the organizer.</p>
+      <button class="btn btn-red btn-block" type="button" id="saveWish">Save</button>
+    </div>${tabbar('wishlist')}</div>`;
+  }
+  if(tab==='santa'){
+    if(!S.draw){
+      return `<div class="app-col"><div class="screen pine" style="justify-content:center;position:relative">${snow(460,700,16)}
+        <div class="center" style="position:relative">${fredrick('draw',200)}<h1>The bowl is still full</h1><p style="opacity:.85">${esc(nameOf(G.organizer))} runs the draw once everyone has joined. You'll get a sealed slip here.</p></div>
+      </div>${tabbar('santa')}</div>`;
+    }
+    const r=byId(S.draw.pairs[me.id]);
+    const upd=S.updated[me.id];
+    if(!S.opened[me.id]){
+      return `<div class="app-col"><div class="screen pine" style="position:relative;align-items:center;text-align:center">${snow(460,760,18)}
+        ${upd?`<div class="banner" style="position:relative;text-align:left">${ICON.info}<span>Someone left the group, so your slip was updated. Nobody else's changed, and nobody saw yours.</span></div>`:''}
+        <h1 style="position:relative">Your name is sealed</h1>
+        <div style="position:relative">${fredrick('sealed',170)}</div>
+        <button class="envelope" type="button" id="env" aria-label="Break the seal and see who you drew">
+          <span class="env-back"></span><span class="env-letter"></span><span class="env-front"></span><span class="env-flap"></span>
+          <svg class="seal pulse" viewBox="0 0 70 70" aria-hidden="true"><path d="M35 3c5 0 7 4 11 5s9-1 12 3 1 8 3 11 6 6 5 11-5 6-6 10 1 9-3 12-8 0-11 2-6 6-11 6-7-4-11-5-9 1-12-3-1-8-3-11-6-6-5-11 5-6 6-10-1-9 3-12 8 0 11-2 6-6 11-6z" fill="#C8323A"/><circle cx="35" cy="35" r="20" fill="none" stroke="#8E1F26" stroke-width="2"/><path d="M35 22l3.8 8.3 9 .9-6.8 6 2 8.9L35 41.4l-8 4.7 2-8.9-6.8-6 9-.9z" fill="#F2B33D"/></svg>
+          ${sparkle('-4%','30%',20,0)}${sparkle('100%','58%',16,.7)}
+        </button>
+        <p class="display" style="font-size:24px;position:relative">Tap to break the seal</p>
+      </div>${tabbar('santa')}</div>`;
+    }
+    return `<div class="app-col"><div class="screen pine" style="position:relative">${snow(460,760,18)}
+      <div class="center" style="position:relative">${fred3('Dance',150,'wave','reveal')}</div>
+      <div class="reveal-card" style="position:relative">
+        <p style="font-weight:700;letter-spacing:.08em;font-size:15px">YOU'RE SECRET SANTA FOR</p>
+        <p class="name">${esc(r.name)}</p>
+        <div class="reveal-chips"><span class="chip">City: ${esc(r.city)}</span><span class="chip">Budget: ₹${G.budget}</span><span class="chip">Order by: ${ORDER_BY[r.city]||'Dec 21'}</span></div>
+        <div style="text-align:left;display:flex;flex-direction:column;gap:8px;margin-top:4px">
+          <b style="font-size:14px">${esc(r.name)}'s wishlist (${r.wishlist.length})</b>
+          ${r.wishlist.length?`<div class="wish-list">${r.wishlist.map(w=>`<div class="wish-item" style="min-height:48px"><span>${esc(w)}</span><span class="link">${ICON.link}</span></div>`).join('')}</div>`:`<p class="note">${esc(r.name)} hasn't added wishes yet. We'll nudge them.</p>`}
+          <p class="note" style="display:flex;gap:8px;align-items:center">${ICON.lock}<span>${r.address?'Ship to '+esc(r.address):'Address appears once '+esc(r.name)+' adds it.'}</span></p>
+        </div>
+        <button class="btn btn-red btn-block" type="button" id="verify">${ICON.shield} Verify my slip against the receipt</button>
+        <p id="verifyOut" class="muted" style="font-size:13px" aria-live="polite"></p>
+      </div>
+      <p style="text-align:center;position:relative;font-weight:600">Shh. Not even the organizer can see this.</p>
+      <button class="btn btn-outline-light btn-sm" type="button" id="reseal" style="align-self:center;position:relative">Seal it again</button>
+    </div>${tabbar('santa')}</div>`;
+  }
+  // home
+  const ready=me.wishlist.length&&me.address;
+  return `<div class="app-col"><div class="screen">
+    <div class="center">${fred3('Wave',180,'wave','home')}<p class="muted">Hi ${esc(me.name)}, you're in</p><h1 style="color:var(--pine)">${esc(G.name)}</h1>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><span class="chip">${S.members.length} people</span><span class="chip">Budget ₹${G.budget}</span><span class="chip">${G.date}</span></div></div>
+    <div class="card" style="padding:18px;display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center"><b>Group</b><span class="chip">${S.members.length} of ${Math.max(G.expected||0,S.members.length)} joined</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:center"><b>Your wishlist</b>${ready?'<span class="chip chip-ok">Ready</span>':'<span class="chip chip-warn">To do</span>'}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center"><b>The draw</b>${S.draw?'<span class="chip chip-ok">Done</span>':'<span class="chip">Waiting</span>'}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center"><b>Order your gift by</b><span class="chip">${S.draw?(ORDER_BY[(byId(S.draw.pairs[me.id])||{}).city]||'Dec 21'):'After the draw'}</span></div>
+    </div>
+    ${ready?`<a class="btn btn-red btn-block" href="#/me/santa">See my Santa slip</a>`:`<a class="btn btn-red btn-block" href="#/me/wishlist">Add my wishlist</a>`}
+    ${isOrganizer(me.id)?'<a class="btn btn-ghost btn-block" href="#/dashboard">Back to organizer view</a>':''}
+  </div>${tabbar('home')}</div>`;
+}
+
+/* ---------- router & render ---------- */
+function route(){ return (location.hash||'#/').slice(1); }
+let scanStream=null, scanTimer=null;
+function stopScan(){ if(scanTimer){clearInterval(scanTimer);scanTimer=null;} if(scanStream){ scanStream.getTracks().forEach(t=>t.stop()); scanStream=null; } }
+function codeFrom(text){ const m=String(text).match(/join\/([A-Za-z0-9]{6})/)||String(text).trim().match(/^([A-Za-z0-9]{6})$/); return m?m[1].toUpperCase():null; }
+async function startScan(){
+  const msg=$('#scanMsg'), video=$('#cam');
+  if(!('BarcodeDetector' in window) || !navigator.mediaDevices){ msg.textContent="This browser can't scan in the page. Use your phone's camera app, or type the code."; return; }
+  try{
+    const det=new BarcodeDetector({formats:['qr_code']});
+    scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+    if(!video.isConnected){ stopScan(); return; }
+    video.srcObject=scanStream; await video.play();
+    scanTimer=setInterval(async()=>{
+      try{ const codes=await det.detect(video); if(codes.length){ const c=codeFrom(codes[0].rawValue); if(c){ stopScan(); msg.textContent='Found '+c+'!'; location.hash='#/join/'+c; } else msg.textContent="That QR isn't a Secret Fredrick invite."; } }catch(_){}
+    },350);
+  }catch(e){ msg.textContent='Camera blocked. Allow camera access, or type the code instead.'; }
+}
+function render(){
+  const r=route(); let html;
+  if(!r.startsWith('/scan')) stopScan();
+  if(r==='/'||r==='') html=viewLanding();
+  else if(r.startsWith('/dashboard')) html=isOrganizer(S.viewer)?viewDashboard():organizersOnly();
+  else if(r.startsWith('/lobby')) html=isOrganizer(S.viewer)?viewLobby():organizersOnly();
+  else if(r.startsWith('/create')) html=viewCreate();
+  else if(r.startsWith('/scan')) html=viewScan();
+  else if(r.startsWith('/join')) html=viewJoin(r.split('/')[2]||'');
+  else if(r.startsWith('/me/')) html=viewMe(r.slice(4));
+  else html=viewLanding();
+  $('#app').innerHTML=html;
+  const sel=$('#viewer');
+  sel.innerHTML=S.members.map(m=>`<option value="${m.id}">${esc(m.name)}${isOrganizer(m.id)?' (organizer)':''}</option>`).join('')+'<option value="new">New invitee</option>';
+  sel.value=(r.startsWith('/join')||r.startsWith('/scan'))?'new':S.viewer;
+  document.title=(r.startsWith('/dashboard')||r.startsWith('/lobby')?S.group.name+' · ':'')+'Secret Fredrick';
+  S.lastJoin=null;
+  if(r.startsWith('/scan')) startScan();
+  if(window.SF3D) window.SF3D.hydrate(); else window.__sf3dPending=true;
+}
+function organizersOnly(){ return `<div class="app-col"><div class="screen" style="justify-content:center;text-align:center;align-items:center">${fredrick('shh',180)}<h1>Organizers only</h1><p class="muted">Switch "viewing as" to ${esc(nameOf(S.group.organizer))} to see this page.</p></div></div>`; }
+
+/* ---------- events ---------- */
+document.addEventListener('click',async e=>{
+  const t=e.target.closest('button,a'); if(!t) return;
+  if(t.dataset.as){ if(t.dataset.as!=='new') S.viewer=t.dataset.as; save(); }
+  if(t.id==='run'){ runDraw(); }
+  else if(t.id==='redraw'){ S.draw=null; S.opened={}; S.updated={}; save(); runDraw(); }
+  else if(t.id==='impossible'){ loadImpossible(); }
+  else if(t.id==='copyLink'){ try{ await navigator.clipboard.writeText(joinLink()); toast('Invite link copied. Paste it in your WhatsApp group.'); }catch(_){ toast('Invite link: '+esc(joinLink()),ICON.info); } }
+  else if(t.id==='simJoin'){ simulateJoin(); }
+  else if(t.id==='copyInvite'){ const link=location.href.split('#')[0]+'#/join'; try{ await navigator.clipboard.writeText(link); toast('Invite link copied. Paste it in your WhatsApp group.'); }catch(_){ toast('Invite link: '+esc(link),ICON.info); } }
+  else if(t.dataset.remove){ removeMember(t.dataset.remove); }
+  else if(t.dataset.unex){ const [a,b]=t.dataset.unex.split(','); S.exclusions=S.exclusions.filter(([x,y])=>!((x===a&&y===b)||(x===b&&y===a))); S.stuck=null; save(); render(); toast(`${esc(nameOf(a))} and ${esc(nameOf(b))} can now draw each other.`,ICON.info); }
+  else if(t.dataset.delwish){ const me=byId(S.viewer); me.wishlist.splice(+t.dataset.delwish,1); save(); render(); }
+  else if(t.id==='saveWish'){ const me=byId(S.viewer); me.address=$('#addr').value.trim(); save(); render(); toast('Saved. Only your Santa will see this.'); }
+  else if(t.id==='env' && !revealing){
+    revealing=true; t.classList.add('open');
+    setTimeout(()=>{ S.opened[S.viewer]=true; S.updated[S.viewer]=false; save(); revealing=false; render(); confetti(); },RM?0:900);
+  }
+  else if(t.id==='reseal'){ S.opened[S.viewer]=false; save(); render(); }
+  else if(t.id==='verify'){
+    const me=S.viewer, r=S.draw.pairs[me], h=await sha(commitText(me,r,S.draw.salts[me]));
+    const list=Object.values(S.draw.hashes).sort(); const i=list.indexOf(h);
+    $('#verifyOut').innerHTML = i>=0 ? `Your slip hashes to <code>${h.slice(0,14)}…</code>, entry ${i+1} of ${list.length} on the published receipt <b>${S.draw.receipt}</b>. Nobody swapped it.` : 'This slip does not match the receipt.';
+  }
+  else if(t.id==='reset'){ S=seed(); flashPose=null; drawing=false; save(); location.hash='#/dashboard'; render(); toast('Demo reset to the sample group.',ICON.info); }
+});
+document.addEventListener('change',e=>{
+  if(e.target.id==='lockT'){ S.group.locked=e.target.checked; save(); render(); toast(S.group.locked?'Group locked. The QR and code no longer let anyone join.':'Group unlocked. The QR works again.',ICON.info); }
+});
+function simulateJoin(){
+  if(S.group.locked){ toast('The group is locked. Unlock it to let more people join.',ICON.info); return; }
+  if(S.draw){ toast('The draw is sealed. Late joiners are added from the dashboard and spliced into the chain.',ICON.info); return; }
+  const next=seed().members.find(m=>!byId(m.id));
+  if(!next){ toast('Everyone from the sample group is already here.',ICON.info); return; }
+  S.members.push(next); S.feed=[{id:next.id,at:Date.now()},...(S.feed||[])].slice(0,10); save();
+  render(); S.lastJoin=null;
+  const k=document.querySelectorAll('.slot')[S.members.length-1]; if(k&&!RM){ k.classList.add('new'); }
+  toast(`${esc(next.name)} scanned the QR and joined from ${esc(next.city)}.`);
+}
+document.addEventListener('submit',async e=>{
+  e.preventDefault(); const f=e.target;
+  if(f.id==='codeForm'){ const c=codeFrom($('#codeIn').value); if(!c){ toast('Group codes are 6 letters or numbers.',ICON.info); return; } location.hash='#/join/'+c; return; }
+  if(f.id==='createForm'){
+    const name=$('#gName').value.trim()||'Our Secret Santa', me=$('#gMe').value.trim()||'Organizer';
+    S={...seed(), group:{name,budget:Math.max(100,+$('#gBudget').value||800),date:$('#gDate').value,code:newCode(),organizer:'m1',expected:Math.max(3,Math.min(60,+$('#gSize').value||8)),locked:false},
+       members:[{id:'m1',name:me,city:$('#gCity').value,wishlist:[],address:''}], exclusions:[], feed:[], viewer:'m1'};
+    save(); location.hash='#/lobby'; toast(`${esc(name)} is ready. Show the QR or share the link.`); return;
+  }
+  if(f.id==='addForm'){ const id=await addMember($('#newName').value,$('#newCity').value); if(id) render(); }
+  else if(f.id==='exForm'){ const a=$('#exA').value,b=$('#exB').value; if(a===b){toast('Pick two different people.',ICON.info);return;} if(excluded(a,b)){toast('Those two are already kept apart.',ICON.info);return;} S.exclusions.push([a,b]); S.stuck=null; save(); render(); toast(`${esc(nameOf(a))} and ${esc(nameOf(b))} will never draw each other.`); }
+  else if(f.id==='wishForm'){ const v=$('#wNew').value.trim(); if(!v) return; const me=byId(S.viewer); me.wishlist.push(v); save(); render(); setTimeout(()=>{const i=$('#wNew'); if(i) i.focus();},0); }
+  else if(f.id==='joinForm'){ if(S.group.locked){ toast('This group is locked.',ICON.info); return; } const id=await addMember($('#jName').value,$('#jCity').value,{silent:true}); if(!id) return; S.viewer=id; S.feed=[{id,at:Date.now()},...(S.feed||[])].slice(0,10); save(); location.hash='#/me/wishlist'; toast(S.draw?`Welcome! You joined after the draw, so Fredrick spliced you into the chain. 1 other slip changed, 0 secrets exposed.`:`Welcome to ${esc(S.group.name)}! Add a few wishes next.`); }
+});
+$('#viewer').addEventListener('change',e=>{
+  const v=e.target.value;
+  if(v==='new'){ location.hash='#/join/'+S.group.code; return; }
+  S.viewer=v; save();
+  location.hash=isOrganizer(v)?'#/dashboard':'#/me/santa'; render();
+});
+const ANCHORS={'#receipt':'#/dashboard','#how':'#/','#fair':'#/'};
+let lastRoute=location.hash&&!ANCHORS[location.hash]?location.hash:'#/';
+window.addEventListener('hashchange',()=>{
+  const h=location.hash;
+  if(ANCHORS[h]){ const id=h.slice(1); let el=document.getElementById(id); history.replaceState(null,'',ANCHORS[h]);
+    if(!el || lastRoute!==ANCHORS[h]){ lastRoute=ANCHORS[h]; render(); el=document.getElementById(id); }
+    if(el) el.scrollIntoView({behavior:RM?'auto':'smooth'}); return; }
+  lastRoute=h; render(); window.scrollTo(0,0);
+});
+if(ANCHORS[location.hash]) history.replaceState(null,'',ANCHORS[location.hash]);
+render();
+})();
+</script>
+
+<script type="module">
+/* 3D Fredrick: loads three.js and Fredrick.glb only when a page shows him; falls back to the SVG Fredrick */
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let T,gltfP,running=false;const inst=new Map();
+async function load(){
+  if(!gltfP) gltfP=(async()=>{
+    T=await import('three');
+    const {GLTFLoader}=await import('./vendor/addons/loaders/GLTFLoader.js');
+    return await new GLTFLoader().loadAsync('fredrick/Fredrick.glb');
+  })();
+  return gltfP;
+}
+function fabric(m){
+  const name=m.name; if(!['Knit','Velvet','Fleece','Cloud'].includes(name)) return;
+  m.customProgramCacheKey=()=>name;
+  m.onBeforeCompile=s=>{
+    s.vertexShader='varying vec3 surface;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nsurface=position;');
+    s.fragmentShader='varying vec3 surface;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+float fluff=fract(sin(dot(floor(surface*420.),vec3(12.9898,78.233,41.22)))*43758.545);
+float edgeGlow=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
+outgoingLight*=.94+.12*fluff;
+outgoingLight+=edgeGlow*.095*sqrt(diffuseColor.rgb);
+${name=='Knit'?'outgoingLight*=.94+.06*sin(192.*surface.x+1.25*sin(surface.y*182.));':''}
+#include <opaque_fragment>`);
+  };
+}
+function create(g){
+  const canvas=document.createElement('canvas'); canvas.setAttribute('aria-hidden','true');
+  const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true});
+  renderer.setPixelRatio(Math.min(2,devicePixelRatio)); renderer.outputColorSpace=T.SRGBColorSpace;
+  const scene=new T.Scene(), root=g.scene.clone(true);
+  root.traverse(o=>{ if(o.isMesh){ o.material=o.material.clone(); fabric(o.material); } });
+  scene.add(root);
+  scene.add(new T.HemisphereLight(0xfffafa,0xffdbc8,1.4));
+  for(const [x,y,z,i,c] of [[-4,6,4,2.04,0xfff4ea],[4,3,3,.82,0xfffaff],[2,4,-4,3.3,0xfff0dd]]){const l=new T.DirectionalLight(c,i);l.position.set(x,y,z);scene.add(l);}
+  const box=new T.Box3().setFromObject(root), ctr=box.getCenter(new T.Vector3()), h=box.max.y-box.min.y;
+  const sc=document.createElement('canvas'); sc.width=sc.height=128; const cx=sc.getContext('2d'), gr=cx.createRadialGradient(64,64,0,64,64,64); gr.addColorStop(0,'#16090288'); gr.addColorStop(1,'#16090200'); cx.fillStyle=gr; cx.fillRect(0,0,128,128);
+  const shadow=new T.Mesh(new T.PlaneGeometry(h*.9,h*.46),new T.MeshBasicMaterial({map:new T.CanvasTexture(sc),transparent:true,depthWrite:false}));
+  shadow.rotation.x=-Math.PI/2; shadow.position.set(ctr.x,box.min.y+.01,ctr.z); scene.add(shadow);
+  const cam=new T.OrthographicCamera(-1,1,1,-1,.1,100);
+  const it={canvas,renderer,scene,root,cam,ctr,h,mixer:new T.AnimationMixer(root),clips:g.animations,angle:.16,tilt:.095,cur:null,w:0,hh:0};
+  let start=null;
+  canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);start=[e.clientX,e.clientY,it.angle,it.tilt];});
+  canvas.addEventListener('pointermove',e=>{if(start){it.angle=start[2]-(e.clientX-start[0])*.011;it.tilt=Math.max(-.35,Math.min(.5,start[3]+(e.clientY-start[1])*.006));if(RM)draw(it);}});
+  canvas.addEventListener('lostpointercapture',()=>{start=null;});
+  return it;
+}
+function setAnim(it,name){
+  if(it.cur===name) return; it.cur=name;
+  const clip=T.AnimationClip.findByName(it.clips,name)||T.AnimationClip.findByName(it.clips,'Idle')||it.clips[0];
+  it.mixer.stopAllAction(); if(clip){ it.mixer.clipAction(clip).reset().play(); it.mixer.update(RM?0.6:0); }
+}
+function fit(it,el){
+  const w=el.clientWidth,h=el.clientHeight; if(!w||!h) return; if(w===it.w&&h===it.hh) return; it.w=w; it.hh=h;
+  it.renderer.setSize(w,h,false);
+  const half=it.h*.6, aspect=w/h; it.cam.top=half; it.cam.bottom=-half; it.cam.left=-half*aspect; it.cam.right=half*aspect; it.cam.updateProjectionMatrix();
+}
+function draw(it){
+  const c=it.ctr, d=12; it.cam.position.set(c.x+d*Math.sin(it.angle)*Math.cos(it.tilt), c.y+d*Math.sin(it.tilt), c.z+d*Math.cos(it.angle)*Math.cos(it.tilt));
+  it.cam.lookAt(c.x,c.y,c.z); it.renderer.render(it.scene,it.cam);
+}
+const clock={t:performance.now()};
+function loop(now){
+  const dt=Math.min((now-clock.t)/1000,.08); clock.t=now; let any=false;
+  for(const it of inst.values()){ if(!it.canvas.isConnected) continue; any=true; const el=it.canvas.parentNode; fit(it,el); if(!RM) it.mixer.update(dt); if(!RM||it.dirty){ draw(it); it.dirty=false; } }
+  if(any) requestAnimationFrame(loop); else running=false;
+}
+async function hydrate(){
+  const els=[...document.querySelectorAll('.fred3d')];
+  if(els.length){
+    let g; try{ g=await load(); }catch(e){ console.warn('3D Fredrick unavailable, keeping the SVG Fredrick.',e); return; }
+    for(const el of els){
+      if(!el.isConnected) continue;
+      let it=inst.get(el.dataset.key); if(!it){ try{ it=create(g); }catch(e){ console.warn(e); return; } inst.set(el.dataset.key,it); }
+      if(it.canvas.parentNode!==el) el.appendChild(it.canvas);
+      setAnim(it,el.dataset.anim); it.w=0; fit(it,el); draw(it); it.dirty=true;
+      el.classList.add('ready');
+    }
+  }
+  for(const [k,it] of inst) if(!it.canvas.isConnected && !document.querySelector(`.fred3d[data-key="${k}"]`)){ it.renderer.dispose(); inst.delete(k); }
+  if(!running && inst.size){ running=true; clock.t=performance.now(); requestAnimationFrame(loop); }
+}
+window.SF3D={hydrate};
+if(window.__sf3dPending) hydrate();
+</script>
+</body>
+</html>

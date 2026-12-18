@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.astro/
+.aws-sam/
+infra/samconfig.toml
+.env
+.env.*
+!.env.example
+*.log
+coverage/

@@ -1,0 +1,7 @@
+reference/
+web/public/vendor/
+node_modules/
+dist/
+.astro/
+.aws-sam/
+package-lock.json
