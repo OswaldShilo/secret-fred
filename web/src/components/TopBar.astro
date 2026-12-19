@@ -1,12 +1,12 @@
 ---
-// Top bar: the mark on the left (it goes home). Signed out: Sign in. Signed in: "My groups" and the account
-// chip, which opens a menu with My groups, Profile and Sign out.
+// Top bar: the "Secret [face] Santa" wordmark on the left; it goes home, and its accessible name is
+// "Secret Fredrick home". Signed out: Sign in. Signed in: "My groups" and the account chip, which opens a menu
+// with My groups, Profile and Sign out.
 import Logo from './Logo.astro';
 ---
 <header class="topbar">
   <a class="brand" href="/" aria-label="Secret Fredrick home">
-    <Logo size={36} />
-    <span>Secret Fredrick</span>
+    <Logo variant="full" />
   </a>
   <div class="account" id="authArea">
     <a class="btn btn-ghost btn-sm" href="/signin" id="signInLink">Sign in</a>

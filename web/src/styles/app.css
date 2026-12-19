@@ -12,6 +12,14 @@
 .acct-menu a:hover,.acct-menu button:hover{background:var(--cream-2)}
 .acct-email{font-size:13px;color:var(--muted);padding:6px 12px 8px;border-bottom:1px solid var(--line);margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+/* ---- logo: "Secret [face] Santa" ---- */
+.brand{color:var(--ink)}
+.wordmark{display:inline-block;font-family:Fredoka,system-ui,sans-serif;font-weight:600;font-size:24px;line-height:1;color:var(--ink);white-space:nowrap;letter-spacing:-.005em}
+/* Fredoka's cap height is ~0.7em, so 1.4 × cap ≈ 0.98em; baseline-aligned, the beard sits on the text baseline */
+.wordmark-face{height:.98em;width:auto;vertical-align:baseline;margin:0 .12em;filter:drop-shadow(0 1px 1.5px rgba(43,27,23,.18))}
+.logo-face{display:block}
+@media (max-width:520px){.wordmark{font-size:20px}}
+
 /* ---- the shell ---- */
 .shell{display:grid;grid-template-columns:264px minmax(0,1fr);min-height:calc(100dvh - 64px)}
 .sidebar{background:var(--pine);color:var(--cream);display:flex;flex-direction:column;position:sticky;top:64px;height:calc(100dvh - 64px);padding:16px 14px;gap:12px;z-index:25}

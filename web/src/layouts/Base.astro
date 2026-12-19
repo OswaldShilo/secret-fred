@@ -27,7 +27,12 @@ const {
     <title>{title}</title>
     <meta name="description" content={description} />
     <meta name="theme-color" content="#1F4D3A" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="preload" href="/brand/fredrick-face@2x.webp" as="image" type="image/webp" media="(min-resolution: 1.5dppx)" />
+    <link rel="preload" href="/brand/fredrick-face@1x.webp" as="image" type="image/webp" media="(max-resolution: 1.49dppx)" />
     {three && <script is:inline type="importmap">{"imports":{"three":"/vendor/three.module.min.js"}}</script>}
     <link rel="preload" href={fredokaLatin} as="font" type="font/woff2" crossorigin />
     <link rel="preload" href={interLatin} as="font" type="font/woff2" crossorigin />

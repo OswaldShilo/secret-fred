@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Fredrick">
+  <!-- Flat Fredrick face for favicons and small sizes. 6 colours: Santa Red #C8323A, Snow Cream #FFF8EF,
+       cream shade #EADBC8 (rims, so the beard reads on cream), Gold #F2B33D, Cocoa #2B1B17, skin #F7CDAE.
+       Transparent background. Matches the 3D render: hat slouching right, pompom by the brim, gold glasses. -->
+  <!-- rims first: the same shapes, a little larger, in the cream shade -->
+  <g fill="#EADBC8">
+    <circle cx="436" cy="208" r="44"/>
+    <rect x="82" y="182" width="348" height="72" rx="36"/>
+    <circle cx="128" cy="318" r="58"/><circle cx="384" cy="318" r="58"/>
+    <circle cx="138" cy="388" r="64"/><circle cx="374" cy="388" r="64"/>
+    <circle cx="198" cy="434" r="68"/><circle cx="314" cy="434" r="68"/><circle cx="256" cy="450" r="60"/>
+  </g>
+  <!-- hat -->
+  <path d="M100 206 C102 104 178 46 270 46 C364 46 426 104 438 196 Z" fill="#C8323A"/>
+  <path d="M352 64 C404 80 440 120 452 178 L420 190 C410 140 384 106 344 88 Z" fill="#C8323A"/>
+  <circle cx="436" cy="208" r="36" fill="#FFF8EF"/>
+  <!-- face -->
+  <ellipse cx="256" cy="282" rx="136" ry="108" fill="#F7CDAE"/>
+  <!-- beard -->
+  <g fill="#FFF8EF">
+    <circle cx="128" cy="318" r="50"/><circle cx="384" cy="318" r="50"/>
+    <circle cx="138" cy="388" r="56"/><circle cx="374" cy="388" r="56"/>
+    <circle cx="198" cy="434" r="60"/><circle cx="314" cy="434" r="60"/><circle cx="256" cy="446" r="56"/>
+    <circle cx="256" cy="380" r="72"/><circle cx="190" cy="370" r="56"/><circle cx="322" cy="370" r="56"/>
+  </g>
+  <!-- moustache -->
+  <g fill="#FFF8EF" stroke="#EADBC8" stroke-width="6"><ellipse cx="214" cy="336" rx="50" ry="28"/><ellipse cx="298" cy="336" rx="50" ry="28"/></g>
+  <!-- fur trim -->
+  <rect x="90" y="190" width="332" height="56" rx="28" fill="#FFF8EF"/>
+  <!-- blush, nose -->
+  <g fill="#C8323A"><ellipse cx="164" cy="306" rx="24" ry="15" opacity=".22"/><ellipse cx="348" cy="306" rx="24" ry="15" opacity=".22"/><circle cx="256" cy="310" r="24"/></g>
+  <!-- happy closed eyes -->
+  <g fill="none" stroke="#2B1B17" stroke-width="12" stroke-linecap="round"><path d="M182 284 Q201 262 220 284"/><path d="M292 284 Q311 262 330 284"/></g>
+  <!-- gold glasses -->
+  <g fill="none" stroke="#F2B33D" stroke-width="10"><circle cx="201" cy="284" r="40"/><circle cx="311" cy="284" r="40"/><path d="M241 282 Q256 272 271 282"/></g>
+</svg>
