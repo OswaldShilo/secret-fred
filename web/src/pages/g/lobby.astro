@@ -1,18 +1,20 @@
 ---
-// Port of viewLobby() from reference/index.html: QR, code, WhatsApp, copy link, lock, live lobby ring.
-import Base from '../../layouts/Base.astro';
+// Lobby & QR: QR, code, WhatsApp, copy link, the live lobby ring. Every member can share the invite;
+// only the organiser sees the lock switch (and the demo button when PUBLIC_DEMO_MODE=true).
+import App from '../../layouts/App.astro';
 import { loadingView } from '../../lib/views';
 ---
-<Base title="Share & lobby · Secret Fredrick" three>
+<App title="Lobby & QR · Secret Fredrick" active="lobby" three>
   <div id="root"><Fragment set:html={loadingView()} /></div>
-</Base>
+</App>
 <script>
   import { api, ApiError, gidFromUrl, siteOrigin, type Lobby } from '../../lib/api';
   import { requireAuth } from '../../lib/auth';
   import { fred3 } from '../../lib/fredrick';
   import { qrSVG } from '../../lib/qr';
   import { AV, AV_INK, ICON, RM, ago, avIndex, esc, hydrate3D, snow, toast } from '../../lib/ui';
-  import { demoTools, errorView, organizersOnly } from '../../lib/views';
+  import { demoTools, errorView } from '../../lib/views';
+  import { joinedOf } from '../../lib/format';
 
   const root = document.getElementById('root')!;
   const gid = gidFromUrl();
@@ -42,7 +44,7 @@ import { loadingView } from '../../lib/views';
   const headHTML = () => {
     const G = L.group,
       n = L.members.length;
-    return `${n} of ${Math.max(G.expected || n, n)} joined · Budget ₹${G.budgetInr} · ${esc(G.exchangeDate)}`;
+    return `${joinedOf(n, G.expected)} · Budget ₹${G.budgetInr} · ${esc(G.exchangeDate)}`;
   };
 
   function render() {
@@ -52,9 +54,8 @@ import { loadingView } from '../../lib/views';
       encodeURIComponent(
         `Join our Secret Santa "${G.name}" on Secret Fredrick. Budget ₹${G.budgetInr}, exchange on ${G.exchangeDate}. Tap ${joinLink()} or enter code ${G.code}.`,
       );
-    root.innerHTML = `<div class="lobby-page">
-    <div class="main-head"><div style="display:flex;flex-direction:column;gap:6px"><h1 style="font-size:44px">${esc(G.name)}</h1><p class="muted" id="headLine">${headHTML()}</p></div>
-      <div class="btn-row" style="width:auto;flex-wrap:nowrap"><a class="btn btn-ghost" href="/g/manage?gid=${encodeURIComponent(gid)}">Manage group</a><a class="btn btn-red" href="/g/home?gid=${encodeURIComponent(gid)}">Continue ${ICON.arrow}</a></div></div>
+    root.innerHTML = `<div class="stack">
+    <header class="page-head"><div><p class="page-kicker">Lobby & QR</p><h1>${esc(G.name)}</h1><p class="muted" id="headLine">${headHTML()}</p></div></header>
     <div class="lobby-grid">
       <section class="card panel qr-card" aria-labelledby="qrh">
         <h2 id="qrh" style="font-size:30px">Invite your group</h2>
@@ -62,7 +63,7 @@ import { loadingView } from '../../lib/views';
         <p class="code-big" aria-label="Group code ${G.code.split('').join(' ')}">${G.code}</p>
         <p class="muted">Scan with your phone camera to join</p>
         <div class="btn-row"><a class="btn btn-pine" href="${wa}" target="_blank" rel="noopener">${ICON.whatsapp} Share on WhatsApp</a><button class="btn btn-ghost" type="button" id="copyLink">${ICON.copy} Copy link</button></div>
-        <label class="toggle-row"><span>Lock group when everyone's in</span><input type="checkbox" role="switch" id="lockT" ${G.locked ? 'checked' : ''}><span class="switch" aria-hidden="true"></span></label>
+        ${L.isOrganizer ? `<label class="toggle-row"><span>Lock group when everyone's in</span><input type="checkbox" role="switch" id="lockT" ${G.locked ? 'checked' : ''}><span class="switch" aria-hidden="true"></span></label>` : ''}
         <p class="note" style="width:100%" id="lockNote" ${G.locked ? '' : 'hidden'}>Locked. The code and QR no longer let anyone join.</p>
       </section>
       <section class="lobby-card" aria-labelledby="lh">${snow(700, 700, 18)}
@@ -73,7 +74,7 @@ import { loadingView } from '../../lib/views';
           <div id="slots">${slotsHTML(new Set())}</div>
         </div>
         <ul class="feed" aria-live="polite" id="feed">${feedHTML()}</ul>
-        ${demoTools() ? '<button class="btn btn-outline-light btn-sm" type="button" id="simJoin" style="align-self:flex-start;position:relative">Demo: simulate a friend scanning</button>' : ''}
+        ${demoTools() && L.isOrganizer ? '<button class="btn btn-outline-light btn-sm" type="button" id="simJoin" style="align-self:flex-start;position:relative">Demo: simulate a friend scanning</button>' : ''}
       </section>
     </div>
   </div>`;
@@ -106,10 +107,6 @@ import { loadingView } from '../../lib/views';
       L = await load();
     } catch (e) {
       root.innerHTML = errorView((e as Error).message);
-      return;
-    }
-    if (!L.isOrganizer) {
-      root.innerHTML = organizersOnly(L.group.organizerName, gid);
       return;
     }
     document.title = `${L.group.name} · Secret Fredrick`;

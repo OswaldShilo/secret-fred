@@ -1,0 +1,61 @@
+---
+// Profile: display name + default city. Used to prefill "Start a group" and "Join". Kept in this browser,
+// keyed by your account, so it never leaks between people who share a computer.
+import App from '../layouts/App.astro';
+import { CITIES } from '@secret-fredrick/shared';
+---
+<App title="Profile · Secret Fredrick" active="profile" group={false}>
+  <header class="profile-head">
+    <span class="big-avatar" id="avatar" aria-hidden="true">?</span>
+    <div class="profile-id"><p class="page-kicker">Profile</p><h1 id="who">Your profile</h1><p class="muted" id="email"></p></div>
+  </header>
+  <div class="with-rail">
+    <form class="card panel" id="profileForm" autocomplete="on">
+      <h2>Edit profile</h2>
+      <div class="form-grid">
+        <div class="field"><label for="pName">Display name</label><input class="input" id="pName" maxlength="30" autocomplete="given-name" placeholder="e.g. Priya" /></div>
+        <div class="field"><label for="pCity">Default city</label><select class="select" id="pCity"><option value="">Choose…</option>{CITIES.map((c) => <option>{c}</option>)}</select></div>
+      </div>
+      <div class="field"><label for="pEmail">Email</label><input class="input" id="pEmail" readonly /></div>
+      <p class="muted" style="font-size:14px">Used to fill in your name and city when you start or join a group. Each group keeps the name you joined it with.</p>
+      <div><button class="btn btn-red" type="submit">Save profile</button></div>
+    </form>
+    <aside class="rail">
+      <div class="rail-fred"><h2>Just between us</h2><p>Your email is only used to sign you in. Your Santa sees your name, city, wishlist and address, never your email.</p></div>
+    </aside>
+  </div>
+</App>
+<script>
+  import { LIMITS } from '@secret-fredrick/shared';
+  import { currentUser, requireAuth } from '../lib/auth';
+  import { getProfile, saveProfile } from '../lib/groups';
+  import { ICON, toast } from '../lib/ui';
+
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  async function main() {
+    if (!(await requireAuth())) return;
+    const u = currentUser()!;
+    const p = getProfile();
+    const paint = (name: string) => {
+      $('who').textContent = name || u.email.split('@')[0];
+      $('avatar').textContent = ((name || u.email)[0] || '?').toUpperCase();
+    };
+    $('email').textContent = u.email;
+    $<HTMLInputElement>('pEmail').value = u.email;
+    $<HTMLInputElement>('pName').value = p.name;
+    $<HTMLSelectElement>('pCity').value = p.city;
+    paint(p.name);
+    $('profileForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = $<HTMLInputElement>('pName').value.trim().slice(0, LIMITS.personName);
+      if (!name) {
+        toast('Add a display name.', ICON.info);
+        return;
+      }
+      saveProfile({ name, city: $<HTMLSelectElement>('pCity').value });
+      paint(name);
+      toast('Profile saved.');
+    });
+  }
+  main();
+</script>

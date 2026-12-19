@@ -1,0 +1,112 @@
+---
+// My groups: the signed-in hub. Profile header, then every group you organise or belong to (no limit),
+// sorted by exchange date, each with its role, "x of y joined", budget, date, status and one action.
+import App from '../layouts/App.astro';
+import { loadingView } from '../lib/views';
+---
+<App title="My groups · Secret Fredrick" active="groups" group={false}>
+  <header class="profile-head">
+    <span class="big-avatar" id="avatar" aria-hidden="true">?</span>
+    <div class="profile-id">
+      <h1 id="who">My groups</h1>
+      <p class="muted" id="email"></p>
+    </div>
+    <a class="btn btn-ghost btn-sm" href="/profile">Edit profile</a>
+  </header>
+
+  <div class="page-head">
+    <div><h2 style="font-size:26px">Your groups</h2><p class="muted" id="countLine">&nbsp;</p></div>
+    <div class="head-actions">
+      <button class="btn btn-ghost btn-sm" type="button" id="joinToggle" aria-expanded="false" aria-controls="joinForm">Join with a code</button>
+      <a class="btn btn-red btn-sm" href="/create">Start a group</a>
+    </div>
+  </div>
+  <form class="card join-inline" id="joinForm" style="padding:18px" autocomplete="off" hidden>
+    <div class="field"><label for="joinCode">Group code</label><input class="input code-input" id="joinCode" maxlength="40" placeholder="FRND26" autocapitalize="characters" spellcheck="false" /></div>
+    <button class="btn btn-red btn-sm" type="submit">Join</button>
+    <a class="btn btn-ghost btn-sm" href="/scan">Scan a QR</a>
+  </form>
+
+  <div id="grid"><Fragment set:html={loadingView().replace('your group', 'your groups')} /></div>
+</App>
+<script>
+  import { codeFrom } from '@secret-fredrick/shared';
+  import { currentUser, requireAuth } from '../lib/auth';
+  import { fredrick } from '../lib/fredrick';
+  import { joinedOf, plural } from '../lib/format';
+  import { getProfile, groupCards, rememberName, type GroupCard } from '../lib/groups';
+  import { ICON, esc, toast } from '../lib/ui';
+  import { errorView } from '../lib/views';
+
+  const $ = (id: string) => document.getElementById(id)!;
+  const grid = $('grid');
+
+  function card(c: GroupCard) {
+    const L = c.lobby;
+    const href = (p: string) => `${p}?gid=${encodeURIComponent(c.gid)}`;
+    const org = c.role === 'organizer';
+    if (!L)
+      return `<article class="card gcard"><div class="gcard-top"><h2>${esc(c.name)}</h2></div><p class="muted">Couldn't load this group right now.</p><div class="gcard-foot"><span></span><a class="btn btn-ghost btn-sm" href="${href('/g/home')}">Open</a></div></article>`;
+    const G = L.group;
+    const n = L.members.length;
+    const exp = Math.max(G.expected || n, n);
+    const st = c.status.toLowerCase();
+    return `<article class="card gcard" aria-labelledby="g-${esc(c.gid)}">
+      <div class="gcard-top"><h2 id="g-${esc(c.gid)}">${esc(G.name)}</h2><span class="role ${org ? 'role-org' : 'role-mem'}">${org ? 'Organiser' : 'Member'}</span></div>
+      <div><p style="font-weight:600;margin-bottom:6px">${joinedOf(n, G.expected)}</p><div class="progress" aria-hidden="true"><span style="width:${Math.round((n / exp) * 100)}%"></span></div></div>
+      <dl class="gcard-meta"><div><dt>Budget</dt><dd>₹${G.budgetInr.toLocaleString('en-IN')}</dd></div><div><dt>Exchange</dt><dd>${esc(G.exchangeDate)}</dd></div><div><dt>Code</dt><dd>${esc(G.code)}</dd></div></dl>
+      <div class="gcard-foot"><span class="status st-${st}">${c.status}</span>
+        <a class="btn ${org ? 'btn-pine' : 'btn-red'} btn-sm" href="${href(org ? '/g/manage' : '/g/home')}">${org ? 'Manage' : 'Open'} ${ICON.arrow}</a></div>
+    </article>`;
+  }
+
+  const empty = () => `<section class="card empty-state">${fredrick('wave', 150)}<h2>No groups yet</h2><p class="muted">Start one for your friends, or join with the code your organiser shared.</p><div class="head-actions" style="justify-content:center"><a class="btn btn-red" href="/create">Start a group</a><button class="btn btn-ghost" type="button" data-open-join>Join with a code</button></div></section>`;
+
+  function openJoin() {
+    $('joinForm').hidden = false;
+    $('joinToggle').setAttribute('aria-expanded', 'true');
+    ($('joinCode') as HTMLInputElement).focus();
+  }
+  $('joinToggle').addEventListener('click', () => ($('joinForm').hidden ? openJoin() : (($('joinForm').hidden = true), $('joinToggle').setAttribute('aria-expanded', 'false'))));
+  grid.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('[data-open-join]')) openJoin();
+  });
+  $('joinForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const c = codeFrom(($('joinCode') as HTMLInputElement).value);
+    if (!c) {
+      toast('Group codes are 6 letters or numbers.', ICON.info);
+      return;
+    }
+    location.href = '/join/' + c;
+  });
+
+  async function main() {
+    if (!(await requireAuth())) return;
+    const u = currentUser()!;
+    $('email').textContent = u.email;
+    const showName = () => {
+      const name = getProfile().name || u.email.split('@')[0];
+      $('who').textContent = name;
+      $('avatar').textContent = (name[0] || '?').toUpperCase();
+    };
+    showName();
+    let cards: GroupCard[];
+    try {
+      cards = await groupCards();
+    } catch (e) {
+      grid.innerHTML = errorView((e as Error).message);
+      return;
+    }
+    // No profile name yet? Use the name you gave in your first group.
+    const mine = cards.find((c) => c.lobby)?.lobby?.me;
+    if (mine) rememberName(mine.name, mine.city);
+    showName();
+    const orgCount = cards.filter((c) => c.role === 'organizer').length;
+    $('countLine').textContent = cards.length
+      ? `${plural(cards.length, 'group')} · organising ${orgCount}, member of ${cards.length - orgCount}. Sorted by exchange date.`
+      : '';
+    grid.innerHTML = cards.length ? `<div class="group-grid">${cards.map(card).join('')}</div>` : empty();
+  }
+  main();
+</script>

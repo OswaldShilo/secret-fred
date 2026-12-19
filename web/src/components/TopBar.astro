@@ -1,5 +1,6 @@
 ---
-// Top bar: the mark on the left; on the right, Sign in when signed out, or your account and Sign out.
+// Top bar: the mark on the left (it goes home). Signed out: Sign in. Signed in: "My groups" and the account
+// chip, which opens a menu with My groups, Profile and Sign out.
 import Logo from './Logo.astro';
 ---
 <header class="topbar">
@@ -17,12 +18,41 @@ import Logo from './Logo.astro';
   const u = currentUser();
   const area = document.getElementById('authArea');
   if (u && area) {
-    area.innerHTML = `<span class="auth-user"><span class="auth-dot" aria-hidden="true">${esc(u.email[0] || '?').toUpperCase()}</span><b title="${esc(u.email)}">${esc(u.email)}</b></span><button class="btn btn-ghost btn-sm" type="button" id="signOut">Sign out</button>`;
+    area.innerHTML = `<a class="top-link" href="/groups">My groups</a>
+      <div class="acct">
+        <button class="auth-user acct-btn" type="button" id="acctBtn" aria-haspopup="true" aria-expanded="false" aria-controls="acctMenu">
+          <span class="auth-dot" aria-hidden="true">${esc(u.email[0] || '?').toUpperCase()}</span><b title="${esc(u.email)}">${esc(u.email)}</b>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <div class="acct-menu" id="acctMenu" hidden>
+          <span class="acct-email">${esc(u.email)}</span>
+          <a href="/groups">My groups</a>
+          <a href="/profile">Profile</a>
+          <button type="button" id="signOut">Sign out</button>
+        </div>
+      </div>`;
+    const btn = document.getElementById('acctBtn')!;
+    const menu = document.getElementById('acctMenu')!;
+    const toggle = (open: boolean) => {
+      menu.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+    };
+    btn.addEventListener('click', () => toggle(menu.hidden));
+    document.addEventListener('click', (e) => {
+      if (!menu.hidden && !(e.target as HTMLElement).closest('.acct')) toggle(false);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !menu.hidden) {
+        toggle(false);
+        btn.focus();
+      }
+    });
     document.getElementById('signOut')?.addEventListener('click', signOut);
   } else if (location.pathname.startsWith('/signin')) {
     area?.remove();
   } else {
     const a = document.getElementById('signInLink') as HTMLAnchorElement | null;
-    if (a) a.href = '/signin?next=' + encodeURIComponent(location.pathname + location.search);
+    // From the landing page, sign-in routes by state (/groups or /create); elsewhere it comes back here.
+    if (a && location.pathname !== '/') a.href = '/signin?next=' + encodeURIComponent(location.pathname + location.search);
   }
 </script>
