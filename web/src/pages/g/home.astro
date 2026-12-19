@@ -226,6 +226,7 @@ import { loadingView } from '../../lib/views';
       await loadReceipt();
     } catch (e) {
       root.innerHTML = errorView((e as Error).message);
+      hydrate3D();
       return;
     }
     wishlist = L.me.wishlist.slice();

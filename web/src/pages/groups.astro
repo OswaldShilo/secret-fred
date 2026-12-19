@@ -4,7 +4,7 @@
 import App from '../layouts/App.astro';
 import { loadingView } from '../lib/views';
 ---
-<App title="My groups · Secret Fredrick" active="groups" group={false}>
+<App title="My groups · Secret Fredrick" active="groups" group={false} three>
   <header class="profile-head">
     <span class="big-avatar" id="avatar" aria-hidden="true">?</span>
     <div class="profile-id">
@@ -32,10 +32,10 @@ import { loadingView } from '../lib/views';
 <script>
   import { codeFrom } from '@secret-fredrick/shared';
   import { currentUser, requireAuth } from '../lib/auth';
-  import { fredrick } from '../lib/fredrick';
+  import { fred3 } from '../lib/fredrick';
   import { joinedOf, plural } from '../lib/format';
   import { getProfile, groupCards, rememberName, type GroupCard } from '../lib/groups';
-  import { ICON, esc, toast } from '../lib/ui';
+  import { ICON, esc, hydrate3D, toast } from '../lib/ui';
   import { errorView } from '../lib/views';
 
   const $ = (id: string) => document.getElementById(id)!;
@@ -60,7 +60,7 @@ import { loadingView } from '../lib/views';
     </article>`;
   }
 
-  const empty = () => `<section class="card empty-state">${fredrick('wave', 150)}<h2>No groups yet</h2><p class="muted">Start one for your friends, or join with the code your host shared.</p><div class="head-actions" style="justify-content:center"><a class="btn btn-red" href="/create">Start a group</a><button class="btn btn-ghost" type="button" data-open-join>Join with a code</button></div></section>`;
+  const empty = () => `<section class="card empty-state">${fred3('Wave', 160, 'wave', 'groups-empty')}<h2>No groups yet</h2><p class="muted">Start one for your friends, or join with the code your host shared.</p><div class="head-actions" style="justify-content:center"><a class="btn btn-red" href="/create">Start a group</a><button class="btn btn-ghost" type="button" data-open-join>Join with a code</button></div></section>`;
 
   function openJoin() {
     $('joinForm').hidden = false;
@@ -96,6 +96,7 @@ import { loadingView } from '../lib/views';
       cards = await groupCards();
     } catch (e) {
       grid.innerHTML = errorView((e as Error).message);
+      hydrate3D();
       return;
     }
     // No profile name yet? Use the name you gave in your first group.
@@ -107,6 +108,7 @@ import { loadingView } from '../lib/views';
       ? `${plural(cards.length, 'group')} · hosting ${orgCount}, member of ${cards.length - orgCount}. Sorted by swap day.`
       : '';
     grid.innerHTML = cards.length ? `<div class="group-grid">${cards.map(card).join('')}</div>` : empty();
+    hydrate3D();
   }
   main();
 </script>
