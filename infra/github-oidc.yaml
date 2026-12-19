@@ -1,29 +1,41 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >
-  Secret Fredrick CI (optional, stack "secret-fredrick-ci"): lets GitHub Actions on the main branch
-  deploy with short-lived OIDC credentials, no stored AWS keys. Two roles:
-  DeployRole (assumed by the workflow) can only drive CloudFormation on the two stacks, upload
-  artifacts, run the release script on the tagged instance and invalidate CloudFront.
-  CfnExecRole (passed to CloudFormation) holds the permissions to change the stacks' resources.
-  Free: IAM roles and OIDC providers cost nothing.
+  Secret Fredrick CI (stack "secret-fredrick-github-oidc"): lets .github/workflows/deploy.yml ship the
+  frontend to the EC2 origin with short-lived OIDC credentials, no stored AWS keys. The role can only
+  upload releases to the artifact bucket, run AWS-RunShellScript on the one origin instance, read the
+  command results, see instance state and invalidate the one distribution. It cannot start, stop or
+  change the instance, and it has no CloudFormation, IAM or Lambda rights. Free: IAM costs nothing.
 
 Parameters:
-  GitHubRepo:
+  CreateOidcProvider:
     Type: String
-    AllowedPattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
-    Description: owner/repo, e.g. oswaldshilo/secret-fredrick
-  Branch:
-    Type: String
-    Default: main
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+    Description: >
+      An account can only have one token.actions.githubusercontent.com provider. Check with
+      "aws iam list-open-id-connect-providers"; if it exists, pass false (and ExistingOidcProviderArn).
   ExistingOidcProviderArn:
     Type: String
-    Default: ''
-    Description: >
-      Leave empty to create the token.actions.githubusercontent.com provider. An account can only have
-      one, so pass its ARN if it already exists.
+    Default: arn:aws:iam::065948378116:oidc-provider/token.actions.githubusercontent.com
+    AllowedPattern: '^arn:aws:iam::[0-9]{12}:oidc-provider/token\.actions\.githubusercontent\.com$'
+    Description: Used only when CreateOidcProvider is false.
+  ArtifactBucketName:
+    Type: String
+    Default: secret-fredrick-web-artifacts-065948378116-ap-south-1
+    Description: The secret-fredrick-web stack's ArtifactBucket output.
+  InstanceId:
+    Type: String
+    Default: i-049889196b3978897
+    AllowedPattern: '^i-[0-9a-f]{8,17}$'
+    Description: The secret-fredrick-web stack's InstanceId output.
+  DistributionId:
+    Type: String
+    Default: E3CAWHK8CEKG5T
+    AllowedPattern: '^[A-Z0-9]+$'
+    Description: The secret-fredrick-web stack's DistributionId output.
 
 Conditions:
-  CreateProvider: !Equals [!Ref ExistingOidcProviderArn, '']
+  CreateProvider: !Equals [!Ref CreateOidcProvider, 'true']
 
 Resources:
   GitHubOidc:
@@ -37,6 +49,7 @@ Resources:
     Type: AWS::IAM::Role
     Properties:
       RoleName: secret-fredrick-github-deploy
+      Description: GitHub Actions (OswaldShilo/secret-fred, main / production) - ship the web frontend
       MaxSessionDuration: 3600
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
@@ -48,130 +61,49 @@ Resources:
             Condition:
               StringEquals:
                 'token.actions.githubusercontent.com:aud': sts.amazonaws.com
-                'token.actions.githubusercontent.com:sub': !Sub 'repo:${GitHubRepo}:ref:refs/heads/${Branch}'
+                # A job with "environment: production" gets the environment sub; anything else on main
+                # gets the ref sub. No other branch, tag, pull request or fork matches either.
+                'token.actions.githubusercontent.com:sub':
+                  - repo:OswaldShilo/secret-fred:ref:refs/heads/main
+                  - repo:OswaldShilo/secret-fred:environment:production
       Policies:
-        - PolicyName: deploy
+        - PolicyName: deploy-web
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
-              - Sid: Stacks
+              - Sid: UploadReleases
                 Effect: Allow
-                Action:
-                  - cloudformation:DescribeStacks
-                  - cloudformation:DescribeStackEvents
-                  - cloudformation:DescribeStackResource
-                  - cloudformation:DescribeStackResources
-                  - cloudformation:GetTemplate
-                  - cloudformation:GetTemplateSummary
-                  - cloudformation:CreateChangeSet
-                  - cloudformation:DescribeChangeSet
-                  - cloudformation:ExecuteChangeSet
-                  - cloudformation:DeleteChangeSet
-                  - cloudformation:UpdateStack
-                Resource:
-                  - !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/secret-fredrick/*
-                  - !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/secret-fredrick-web/*
-                  - !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/aws-sam-cli-managed-default/*
-                  - !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:aws:transform/Serverless-2016-10-31
-              - Sid: TemplateChecks
+                Action: [s3:PutObject, s3:GetObject]
+                Resource: !Sub arn:${AWS::Partition}:s3:::${ArtifactBucketName}/releases/*
+              - Sid: ListReleases
                 Effect: Allow
-                Action: [cloudformation:ValidateTemplate, cloudformation:GetTemplateSummary]
-                Resource: '*'
-              - Sid: PassOnlyTheExecRole
-                Effect: Allow
-                Action: iam:PassRole
-                Resource: !GetAtt CfnExecRole.Arn
-                Condition: { StringEquals: { 'iam:PassedToService': cloudformation.amazonaws.com } }
-              - Sid: Artifacts
-                Effect: Allow
-                Action: [s3:PutObject, s3:GetObject, s3:ListBucket, s3:GetBucketLocation]
-                Resource:
-                  - !Sub arn:${AWS::Partition}:s3:::secret-fredrick-web-artifacts-${AWS::AccountId}-${AWS::Region}
-                  - !Sub arn:${AWS::Partition}:s3:::secret-fredrick-web-artifacts-${AWS::AccountId}-${AWS::Region}/releases/*
-                  - !Sub arn:${AWS::Partition}:s3:::aws-sam-cli-managed-default-samclisourcebucket-*
-              - Sid: RunReleaseScriptOnTheOrigin
+                Action: s3:ListBucket
+                Resource: !Sub arn:${AWS::Partition}:s3:::${ArtifactBucketName}
+                Condition:
+                  StringLike: { 's3:prefix': 'releases/*' }
+              # SendCommand needs both the target instance and the document; only this pair is allowed.
+              - Sid: RunShellScriptOnTheOrigin
                 Effect: Allow
                 Action: ssm:SendCommand
-                Resource: !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*
-                Condition: { StringEquals: { 'aws:ResourceTag/project': secret-fredrick } }
-              - Sid: RunShellScriptDocument
-                Effect: Allow
-                Action: ssm:SendCommand
-                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}::document/AWS-RunShellScript
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${InstanceId}
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}::document/AWS-RunShellScript
+              # These two don't support resource-level permissions.
               - Sid: ReadCommandResults
                 Effect: Allow
                 Action: [ssm:GetCommandInvocation, ssm:ListCommandInvocations]
                 Resource: '*'
+              # Read-only: the workflow fails when the instance is stopped; it never starts it.
+              - Sid: InstanceState
+                Effect: Allow
+                Action: ec2:DescribeInstances
+                Resource: '*'
               - Sid: Invalidate
                 Effect: Allow
                 Action: [cloudfront:CreateInvalidation, cloudfront:GetInvalidation]
-                Resource: !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/*
-                Condition: { StringEquals: { 'aws:ResourceTag/project': secret-fredrick } }
-              - Sid: ParametersTheTemplatesRead
-                Effect: Allow
-                Action: [ssm:GetParameter, ssm:GetParameters]
-                Resource:
-                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/secret-fredrick/*
-                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}::parameter/aws/service/ami-amazon-linux-latest/*
-
-  # CloudFormation acts with this role, so the workflow itself never holds Lambda/IAM/EC2 write access.
-  CfnExecRole:
-    Type: AWS::IAM::Role
-    Properties:
-      RoleName: secret-fredrick-cfn-exec
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal: { Service: cloudformation.amazonaws.com }
-            Action: sts:AssumeRole
-            Condition:
-              StringEquals: { 'aws:SourceAccount': !Ref AWS::AccountId }
-      Policies:
-        - PolicyName: manage-secret-fredrick-stacks
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Sid: ServerlessBackend
-                Effect: Allow
-                Action: [lambda:*, apigateway:*, cognito-idp:*, logs:*, cloudwatch:*, sns:*, resource-groups:*, tag:*]
-                Resource: '*'
-              - Sid: Table
-                Effect: Allow
-                Action: dynamodb:*
-                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/SecretFredrick*
-              - Sid: Hosting
-                Effect: Allow
-                Action: [ec2:*, cloudfront:*]
-                Resource: '*'
-              - Sid: Buckets
-                Effect: Allow
-                Action: s3:*
-                Resource:
-                  - !Sub arn:${AWS::Partition}:s3:::secret-fredrick-web-artifacts-${AWS::AccountId}-${AWS::Region}
-                  - !Sub arn:${AWS::Partition}:s3:::secret-fredrick-web-artifacts-${AWS::AccountId}-${AWS::Region}/*
-                  - !Sub arn:${AWS::Partition}:s3:::aws-sam-cli-managed-default-samclisourcebucket-*/*
-              - Sid: StackRolesOnly
-                Effect: Allow
-                Action: [iam:*Role*, iam:*InstanceProfile*]
-                Resource:
-                  - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/secret-fredrick-*
-                  - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:instance-profile/secret-fredrick-*
-              - Sid: Parameters
-                Effect: Allow
-                Action: ssm:*Parameter*
-                Resource:
-                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/secret-fredrick/*
-                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}::parameter/aws/service/*
-              - Sid: CognitoSendsThroughSes
-                Effect: Allow
-                Action: [ses:GetIdentityVerificationAttributes, ses:GetEmailIdentity]
-                Resource: '*'
+                Resource: !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${DistributionId}
 
 Outputs:
   DeployRoleArn:
-    Description: GitHub repo variable AWS_DEPLOY_ROLE_ARN
+    Description: GitHub repository variable AWS_ROLE_ARN
     Value: !GetAtt DeployRole.Arn
-  CfnExecRoleArn:
-    Description: GitHub repo variable CFN_EXEC_ROLE_ARN
-    Value: !GetAtt CfnExecRole.Arn
