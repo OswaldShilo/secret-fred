@@ -6,6 +6,7 @@ interface ImportMetaEnv {
   readonly PUBLIC_SITE_URL?: string;
   readonly PUBLIC_DEMO_MODE?: string;
   readonly PUBLIC_LOCAL_AUTH?: string;
+  readonly PUBLIC_BUILD_SHA?: string;
 }
 interface ImportMeta {
   readonly env: ImportMetaEnv;
