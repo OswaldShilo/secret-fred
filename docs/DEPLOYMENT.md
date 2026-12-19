@@ -6,7 +6,7 @@ set up by hand in the console.
 | Stack | Template | What it holds |
 |---|---|---|
 | `secret-fredrick` | `infra/template.yaml` (SAM) | HTTP API + JWT authorizer, 3 Lambdas (Node 22, arm64), DynamoDB `SecretFredrick` (PITR on), Cognito `secret-fredrick-users` (email one-time codes via SES), alarms, 14-day logs |
-| `secret-fredrick-web` | `infra/web.yaml` | CloudFront, EC2 t4g.micro + Nginx (AL2023 arm64), Elastic IP, security group, artifact bucket, SSM parameter with the site URL |
+| `secret-fredrick-web` | `infra/web.yaml` | CloudFront, EC2 t4g.small + Nginx (AL2023 arm64), Elastic IP, security group, artifact bucket, SSM parameter with the site URL |
 | `secret-fredrick-github-oidc` (CI) | `infra/github-oidc.yaml` | GitHub OIDC provider and the deploy role for `.github/workflows/deploy.yml` |
 
 ## Architecture
@@ -17,7 +17,7 @@ flowchart LR
     U[Phone / laptop]
   end
   U -- "HTTPS (HTTP/2, HTTP/3)" --> CF["CloudFront<br/>*.cloudfront.net or custom domain<br/>HSTS · CSP · nosniff"]
-  CF -- "HTTP :80<br/>(origin-facing prefix list only)" --> EC2["EC2 t4g.micro · AL2023<br/>Nginx: /var/www/secret-fredrick/current<br/>(Elastic IP)"]
+  CF -- "HTTP :80<br/>(origin-facing prefix list only)" --> EC2["EC2 t4g.small · AL2023<br/>Nginx: /var/www/secret-fredrick/current<br/>(Elastic IP)"]
   U -- "HTTPS + Cognito ID token" --> APIGW["API Gateway HTTP API<br/>JWT authorizer · CORS = site only"]
   U -- "EMAIL_OTP sign-in" --> COG["Cognito user pool<br/>secret-fredrick-users"]
   COG -- codes --> SES[(SES)]
@@ -264,7 +264,7 @@ not apply. These are monthly figures at the time of writing:
 
 | Item | Monthly | Notes |
 |---|---|---|
-| EC2 t4g.micro, 24×7 | ≈ $6.10 | $0.0084/h. Standard CPU credits, so no burst surcharge |
+| EC2 t4g.small, 24×7 | ≈ $12.26 | $0.0168/h. Standard CPU credits, so no burst surcharge. (t4g.micro, ≈ $6.10, had no capacity in ap-south-1) |
 | Public IPv4 (the Elastic IP) | ≈ $3.65 | $0.005/h while attached. Every public IPv4 costs this, Elastic or not |
 | EBS gp3 8 GB | ≈ $0.70 | |
 | CloudFront | $0 | Always free: 1 TB out + 10 M requests a month. EC2 → CloudFront transfer is free |
@@ -273,7 +273,7 @@ not apply. These are monthly figures at the time of writing:
 | CloudWatch: 4 alarms, logs | $0 | 10 alarms and 5 GB of logs are always free |
 | SNS email, SSM Run Command, SSM parameter | $0 | |
 | Lambda, HTTP API, DynamoDB requests, Cognito Essentials (≤ 10k MAU) | ≈ $0 | At demo traffic |
-| **Total** | **≈ $10.50 / month** (≈ ₹900), ≈ $0.35 a day | Almost all of it is the instance and its IPv4 address |
+| **Total** | **≈ $16.60 / month** (≈ ₹1,400), ≈ $0.55 a day | Almost all of it is the instance and its IPv4 address |
 
 To stop paying for hosting between demos, tear down the web stack (below) and redeploy it later. That
 takes about 10 minutes, and you get a new CloudFront URL unless you use a custom domain.
