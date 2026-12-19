@@ -173,20 +173,39 @@ The backend is not deployed from CI. Run `bash scripts/deploy-api.sh` locally.
 
 ### One-time setup
 
+Do these in order. The role's trust policy accepts the OIDC subject `environment:production`, and any
+job that names that environment gets it, whatever its branch. So the `production` environment must
+exist, restricted to `main`, **before** the role does. Otherwise a workflow on another branch could
+assume the role in the meantime.
+
 ```bash
-# 1. Does the account already have the GitHub OIDC provider? (An account can only have one.)
+R=OswaldShilo/secret-fred
+
+# 1. The production environment, deployable from main only (before the role exists)
+gh api -X PUT repos/$R/environments/production \
+  -F 'deployment_branch_policy[protected_branches]=false' -F 'deployment_branch_policy[custom_branch_policies]=true'
+gh api -X POST repos/$R/environments/production/deployment-branch-policies -f name=main -f type=branch
+gh api repos/$R/environments/production/deployment-branch-policies --jq '.branch_policies[].name'   # must print: main
+
+# 2. Branch protection on main: changes must pass the "ci" check, admins included,
+#    so nothing untested reaches main (and so the deploy workflow) by a direct push
+gh api -X PUT repos/$R/branches/main/protection --input - <<'JSON'
+{ "required_status_checks": { "strict": true, "checks": [{ "context": "ci" }] },
+  "enforce_admins": true, "required_pull_request_reviews": null, "restrictions": null }
+JSON
+
+# 3. Does the account already have the GitHub OIDC provider? (An account can only have one.)
 aws iam list-open-id-connect-providers
 #    No token.actions.githubusercontent.com in the list: CreateOidcProvider=true (below).
 #    Listed already: use CreateOidcProvider=false (it reuses
 #    arn:aws:iam::065948378116:oidc-provider/token.actions.githubusercontent.com).
 
-# 2. The OIDC provider and the deploy role
+# 4. The OIDC provider and the deploy role
 aws cloudformation deploy --region ap-south-1 --stack-name secret-fredrick-github-oidc --template-file infra/github-oidc.yaml --capabilities CAPABILITY_NAMED_IAM --parameter-overrides CreateOidcProvider=true
 aws cloudformation describe-stacks --region ap-south-1 --stack-name secret-fredrick-github-oidc \
   --query "Stacks[0].Outputs[?OutputKey=='DeployRoleArn'].OutputValue" --output text
 
-# 3. Repository variables (none of these are secrets)
-R=OswaldShilo/secret-fred
+# 5. Repository variables (none of these are secrets)
 api() { aws cloudformation describe-stacks --region ap-south-1 --stack-name secret-fredrick \
   --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
 gh variable set AWS_ROLE_ARN       -R $R --body arn:aws:iam::065948378116:role/secret-fredrick-github-deploy
@@ -197,22 +216,13 @@ gh variable set PUBLIC_API_URL             -R $R --body "$(api ApiUrl)"
 gh variable set PUBLIC_USER_POOL_ID        -R $R --body "$(api UserPoolId)"
 gh variable set PUBLIC_USER_POOL_CLIENT_ID -R $R --body "$(api UserPoolClientId)"
 gh variable set PUBLIC_REGION              -R $R --body ap-south-1
-
-# 4. The production environment, deployable from main only
-gh api -X PUT repos/$R/environments/production \
-  -F 'deployment_branch_policy[protected_branches]=false' -F 'deployment_branch_policy[custom_branch_policies]=true'
-gh api -X POST repos/$R/environments/production/deployment-branch-policies -f name=main -f type=branch
-
-# 5. Branch protection on main: pull requests must pass the "ci" check
-gh api -X PUT repos/$R/branches/main/protection --input - <<'JSON'
-{ "required_status_checks": { "strict": true, "checks": [{ "context": "ci" }] },
-  "enforce_admins": false, "required_pull_request_reviews": null, "restrictions": null }
-JSON
 ```
 
-Step 4 matters for security. The role trusts two OIDC subjects from `OswaldShilo/secret-fred` only:
-`ref:refs/heads/main` and `environment:production`. A job that names an environment gets the environment
-subject whatever its branch, so `production` must only accept `main`.
+The role trusts two OIDC subjects, both from `OswaldShilo/secret-fred` only: `ref:refs/heads/main` and
+`environment:production`. Never loosen the `production` branch policy.
+
+`enforce_admins: true` also applies to the owner: changes reach `main` only through a pull request
+whose `ci` check passed. The deploy job also runs lint and tests again before it builds.
 
 If the web stack is ever recreated, the bucket name stays the same, but the instance and distribution
 IDs change. Update the `INSTANCE_ID` and `CF_DISTRIBUTION_ID` variables, and redeploy the OIDC stack with
