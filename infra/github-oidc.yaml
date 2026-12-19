@@ -63,9 +63,13 @@ Resources:
                 'token.actions.githubusercontent.com:aud': sts.amazonaws.com
                 # A job with "environment: production" gets the environment sub; anything else on main
                 # gets the ref sub. No other branch, tag, pull request or fork matches either.
+                # This repo uses GitHub's immutable subject format, which pins the owner and repository
+                # IDs (OswaldShilo = 180853556, secret-fred = 1503512200), so a renamed or re-created repo
+                # with the same name can't match. Check with:
+                #   gh api repos/OswaldShilo/secret-fred/actions/oidc/customization/sub
                 'token.actions.githubusercontent.com:sub':
-                  - repo:OswaldShilo/secret-fred:ref:refs/heads/main
-                  - repo:OswaldShilo/secret-fred:environment:production
+                  - repo:OswaldShilo@180853556/secret-fred@1503512200:ref:refs/heads/main
+                  - repo:OswaldShilo@180853556/secret-fred@1503512200:environment:production
       Policies:
         - PolicyName: deploy-web
           PolicyDocument:
