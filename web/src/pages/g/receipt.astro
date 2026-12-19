@@ -1,54 +1,7 @@
 ---
-// Fairness receipt: the published proof that the draw wasn't tampered with. Every member can see it:
-// the receipt root, the loop's shape (never names), and one sealed hash per slip, sorted so position
-// reveals nothing. Each person checks their own slip against it from "My Santa slip".
-import App from '../../layouts/App.astro';
-import { loadingView } from '../../lib/views';
+// Old address: this is now the #fair section of the group page (/g/home).
 ---
-<App title="Fairness receipt · Secret Fredrick" active="receipt" three>
-  <div id="root" class="stack"><Fragment set:html={loadingView()} /></div>
-</App>
-<script>
-  import { api, gidFromUrl, type Lobby, type Receipt } from '../../lib/api';
-  import { requireAuth } from '../../lib/auth';
-  import { plural } from '../../lib/format';
-  import { fred3 } from '../../lib/fredrick';
-  import { ICON, esc, hydrate3D, ringSVG, snow } from '../../lib/ui';
-  import { errorView } from '../../lib/views';
-
-  const root = document.getElementById('root')!;
-  const q = encodeURIComponent(gidFromUrl());
-
-  async function main() {
-    if (!(await requireAuth())) return;
-    let L: Lobby, R: Receipt;
-    try {
-      [L, R] = await Promise.all([api<Lobby>('GET', `/groups/${q}/lobby`), api<Receipt>('GET', `/groups/${q}/receipt`)]);
-    } catch (e) {
-      root.innerHTML = errorView((e as Error).message);
-      return;
-    }
-    const G = L.group;
-    document.title = `Fairness receipt · ${G.name} · Secret Fredrick`;
-    const body = R.drawn
-      ? `<section class="draw-card" aria-labelledby="ringH">${snow(700, 500, 14)}
-          <div class="panel-head" style="position:relative"><h2 id="ringH">The loop</h2><span class="badge-valid">${ICON.check} Valid</span></div>
-          <div style="position:relative">${ringSVG(G.cycleLengths)}</div>
-          <div class="receipt" style="position:relative"><span>${ICON.shield} Receipt</span><code>${esc(R.receipt)}</code></div>
-        </section>
-        <section class="card panel" aria-labelledby="hashH">
-          <div class="panel-head"><h2 id="hashH">Sealed slips</h2><span class="muted" style="font-size:14px">${plural(R.hashes.length, 'hash', 'hashes')}</span></div>
-          <p class="muted" style="font-size:15px">One sealed hash per slip, sorted so position reveals nothing. Each hash is sha256 of the group code, giver, receiver and a secret salt only that giver ever sees.</p>
-          <div class="hash-list">${R.hashes.map((h) => `<code title="${esc(h)}">${esc(h.slice(0, 18))}…</code>`).join('')}</div>
-          ${L.me.inDraw ? `<p class="note">To prove your own slip is on this list, open <a href="/g/santa?gid=${q}">My Santa slip</a> and press "Verify my slip".</p>` : ''}
-        </section>`
-      : `<section class="card empty-state">${ICON.shield.replace('width="20" height="20"', 'width="48" height="48"')}<h2>No draw yet</h2><p class="muted">The receipt is published the moment ${esc(G.organizerName)} runs the draw.</p></section>`;
-    root.innerHTML = `<header class="page-head"><div><p class="page-kicker">Fairness receipt</p><h1>${esc(G.name)}</h1><p class="muted">Proof the draw is one valid loop, with nobody able to swap a slip afterwards.</p></div></header>
-      <div class="with-rail">
-        <div class="stack">${body}</div>
-        <aside class="rail"><div class="rail-fred">${snow(340, 460, 10)}${fred3('Shh', 200, 'shh', 'receipt')}<h2>Nobody sees the pairs</h2><p>Not even the organiser. The pairs stay in the draw Lambda and DynamoDB; this page only ever gets hashes.</p></div></aside>
-      </div>`;
-    hydrate3D();
-  }
-  main();
-</script>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><title>Proof it's fair · Secret Fredrick</title>
+<script is:inline>location.replace('/g/home' + location.search + '#fair');</script></head>
+<body><p><a href="/g/home#fair">Go to Proof it's fair</a></p></body></html>

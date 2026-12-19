@@ -1,8 +1,10 @@
 ---
-// Member home: exactly two cards.
-//  Before the draw: "Waiting for the draw" + "Invite others".
-//  After the draw:  "Your person" (Reveal -> envelope -> details) + "Invite others" while the group is unlocked.
-// Organizer tools (members, exclusions, draw) live at /g/manage; the sidebar is the only navigation.
+// A group's one page for everyone, in three sections the sidebar jumps to:
+//   #overview  — name, budget, date, "x of y joined", who's in, the invite (QR, code, Copy link, WhatsApp), status
+//   #wishlist  — your wishes + delivery address, saved in place (only your Santa ever sees them)
+//   #fair      — Proof it's fair (the published receipt), with a "How it works" expander for the technical bits
+// "My Santa match" (/g/santa) is the only other group page; host tools live at /g/manage.
+// Old /g/wishlist, /g/lobby and /g/receipt redirect here.
 import App from '../../layouts/App.astro';
 import { loadingView } from '../../lib/views';
 ---
@@ -10,133 +12,201 @@ import { loadingView } from '../../lib/views';
   <div id="root" class="stack"><Fragment set:html={loadingView()} /></div>
 </App>
 <script>
-  import { api, gidFromUrl, siteOrigin, type Lobby, type MySlip } from '../../lib/api';
+  import { LIMITS } from '@secret-fredrick/shared';
+  import { api, gidFromUrl, siteOrigin, type Lobby, type Receipt } from '../../lib/api';
   import { requireAuth } from '../../lib/auth';
+  import { joinedOf, plural } from '../../lib/format';
   import { fred3 } from '../../lib/fredrick';
   import { qrSVG } from '../../lib/qr';
-  import { ICON, RM, confetti, esc, hydrate3D, play3D, snow, toast } from '../../lib/ui';
-  import { joinedOf } from '../../lib/format';
+  import { observeSections } from '../../lib/shell';
+  import { ICON, avatar, esc, hydrate3D, ringSVG, snow, toast } from '../../lib/ui';
   import { errorView } from '../../lib/views';
+  import { wishText } from '../../lib/wish';
 
   const root = document.getElementById('root')!;
   const gid = gidFromUrl();
   const q = encodeURIComponent(gid);
   let L: Lobby;
-  let slip: MySlip | null = null;
-  let revealing = false;
+  let receipt: Receipt | null = null;
+  let wishlist: string[] = [];
+  let address = '';
   const joinLink = () => `${siteOrigin()}/join/${L.group.code}`;
+  const picked = () => L.group.drawn;
+  const hasMatch = () => picked() && L.me.inDraw && !!L.me.slipStatus;
 
-  const SEAL = `<svg class="seal" viewBox="0 0 70 70" aria-hidden="true"><path d="M35 3c5 0 7 4 11 5s9-1 12 3 1 8 3 11 6 6 5 11-5 6-6 10 1 9-3 12-8 0-11 2-6 6-11 6-7-4-11-5-9 1-12-3-1-8-3-11-6-6-5-11 5-6 6-10-1-9 3-12 8 0 11-2 6-6 11-6z" fill="#C8323A"/><circle cx="35" cy="35" r="20" fill="none" stroke="#8E1F26" stroke-width="2"/><path d="M35 22l3.8 8.3 9 .9-6.8 6 2 8.9L35 41.4l-8 4.7 2-8.9-6.8-6 9-.9z" fill="#F2B33D"/></svg>`;
-  const envelope = (tag: 'div' | 'button', extra = '') =>
-    `<${tag} class="envelope ${tag === 'div' ? 'env-static' : ''}" ${tag === 'button' ? 'type="button" id="env" aria-label="Break the seal and see who you drew"' : 'aria-hidden="true"'} ${extra}><span class="env-back"></span><span class="env-letter"></span><span class="env-front"></span><span class="env-flap"></span>${SEAL}</${tag}>`;
-
-  function waitingCard() {
-    const n = L.members.length,
-      exp = Math.max(L.group.expected || n, n);
-    const out = !L.me.inDraw;
-    return `<section class="card home-card" aria-labelledby="c1">
-      <h2 id="c1">${out ? "You're running this one" : 'Waiting for the draw'}</h2>
-      ${envelope('div')}
-      <p class="home-stat"><b>${joinedOf(n, exp)}</b></p>
-      <p class="muted">${out ? "You're not in the draw, so there's no slip for you. Everyone else gets theirs when you run the draw." : `${esc(L.group.organizerName)} runs the draw once everyone's in. Your slip appears here, sealed.`}</p>
-      ${out ? '' : `<a class="text-link" href="/g/wishlist?gid=${q}">Edit my wishlist</a>`}
-    </section>`;
-  }
-
-  function personCard() {
-    const updated = L.me.slipStatus === 'updated';
-    return `<section class="card home-card" aria-labelledby="c1">
-      <h2 id="c1">Your person</h2>
-      ${updated ? `<p class="note">Someone left the group, so your slip was updated. Nobody else's changed, and nobody saw yours.</p>` : ''}
-      <div id="personBody">
-        ${envelope('button')}
-        <button class="btn btn-red btn-block" type="button" id="reveal">Reveal</button>
-        <p class="muted home-hint">Only you can open this. Not even the organiser sees it.</p>
-      </div>
-    </section>`;
-  }
-
-  function revealedHTML(s: MySlip) {
-    const r = s.receiver!;
-    return `<div class="reveal-card home-reveal">
-      <p class="reveal-kicker">You're Secret Santa for</p>
-      <p class="name">${esc(r.name)}</p>
-      <div class="reveal-chips"><span class="chip">City: ${esc(r.city)}</span><span class="chip">Budget: ₹${s.budgetInr}</span><span class="chip">Order by: ${esc(s.orderBy)}</span></div>
-      <button class="btn btn-ghost btn-block" type="button" id="seeWish" aria-expanded="false" aria-controls="wishBox">See wishlist (${r.wishlist.length})</button>
-      <div id="wishBox" hidden>
-        ${r.wishlist.length ? `<div class="wish-list">${r.wishlist.map((w) => `<div class="wish-item"><span>${esc(w)}</span><span class="link">${ICON.link}</span></div>`).join('')}</div>` : `<p class="note">${esc(r.name)} hasn't added wishes yet.</p>`}
-        <p class="note" style="display:flex;gap:8px;align-items:center;margin-top:8px">${ICON.lock}<span>${r.address ? 'Ship to ' + esc(r.address) : 'Address appears once ' + esc(r.name) + ' adds it.'}</span></p>
-      </div>
-    </div>`;
-  }
-
-  function inviteCard() {
+  /* ---------- #overview ---------- */
+  function overviewHTML() {
     const G = L.group;
-    const wa = 'https://wa.me/?text=' + encodeURIComponent(`Join our Secret Santa "${G.name}" on Secret Fredrick. Budget ₹${G.budgetInr}, exchange on ${G.exchangeDate}. Tap ${joinLink()} or enter code ${G.code}.`);
-    return `<section class="card home-card invite-card" aria-labelledby="c2">
-      <h2 id="c2">Invite others</h2>
-      <div class="qr-box">${qrSVG(joinLink(), G.name)}</div>
-      <p class="code-big" aria-label="Group code ${G.code.split('').join(' ')}">${G.code}</p>
-      <div class="btn-row"><button class="btn btn-ghost" type="button" id="copyLink">${ICON.copy} Copy link</button><a class="btn btn-pine" href="${wa}" target="_blank" rel="noopener">${ICON.whatsapp} WhatsApp</a></div>
-    </section>`;
+    const n = L.members.length;
+    const exp = Math.max(G.expected || n, n);
+    const canInvite = !G.locked;
+    const wa = 'https://wa.me/?text=' + encodeURIComponent(`Join our Secret Santa "${G.name}" on Secret Fredrick. Budget ₹${G.budgetInr}, swap day ${G.exchangeDate}. Tap ${joinLink()} or enter code ${G.code}.`);
+    const status = !picked()
+      ? `<p class="muted">${esc(G.organizerName)} will pick names once everyone's in. Your match shows up on <a href="/g/santa?gid=${q}">My Santa match</a>.</p>`
+      : hasMatch()
+        ? `<p>Names are picked. Your match is waiting for you.</p><a class="btn btn-red" href="/g/santa?gid=${q}">${ICON.gift.replace(/26/g, '20')} See my Santa match</a>`
+        : `<p class="muted">Names are picked. You're hosting this one, so you don't have a match.</p>`;
+    return `<div class="panel-head"><h2 id="ovH">Overview</h2><span class="status ${picked() ? 'st-drawn' : 'st-waiting'}">${picked() ? 'Names picked' : 'Names not picked yet'}</span></div>
+      <div class="ov-grid">
+        <div class="ov-main">
+          <div><p class="home-stat"><b>${joinedOf(n, G.expected)}</b></p><div class="progress" aria-hidden="true"><span style="width:${Math.round((n / exp) * 100)}%"></span></div></div>
+          <div><h3 class="ov-sub">Who's in</h3><ul class="whos-in" role="list">${L.members.map((m) => `<li>${avatar(m)}<span>${esc(m.name)}${m.isOrganizer ? ' <span class="role role-org">Host</span>' : ''}<small>${esc(m.city)}</small></span></li>`).join('')}</ul></div>
+          <div class="ov-status">${status}</div>
+        </div>
+        ${canInvite
+          ? `<div class="ov-invite"><h3 class="ov-sub">Invite friends</h3><div class="qr-box">${qrSVG(joinLink(), G.name)}</div>
+            <p class="code-big" aria-label="Group code ${G.code.split('').join(' ')}">${G.code}</p>
+            <div class="btn-row"><button class="btn btn-ghost btn-sm" type="button" id="copyLink">${ICON.copy} Copy link</button><a class="btn btn-pine btn-sm" href="${wa}" target="_blank" rel="noopener">${ICON.whatsapp} WhatsApp</a></div></div>`
+          : `<div class="ov-invite"><p class="note">${ICON.lock} The host closed this group, so nobody new can join.</p></div>`}
+      </div>`;
+  }
+
+  /* ---------- #wishlist ---------- */
+  const rowsHTML = () =>
+    wishlist.length
+      ? wishlist
+          .map((w, i) => {
+            const { html, text } = wishText(w);
+            return `<li class="wish-row"><span class="n" aria-hidden="true">${i + 1}</span>${html}<button class="icon-btn" type="button" data-delwish="${i}" aria-label="Remove ${esc(text)}">${ICON.trash}</button></li>`;
+          })
+          .join('')
+      : `<li class="wish-empty muted">No wishes yet. Add two or three, or paste a product link.</li>`;
+
+  function wishlistHTML() {
+    if (!L.me.inDraw)
+      return `<div class="panel-head"><h2 id="wlH">My wishlist</h2></div><p class="note">You're hosting without taking part, so you don't need a wishlist.</p>`;
+    return `<div class="panel-head"><h2 id="wlH">My wishlist</h2><span class="muted" style="font-size:14px" id="wcount">${wishlist.length} of ${LIMITS.wishes}</span></div>
+      <p class="muted" style="font-size:15px">Only the person buying for you sees this. Not even the host.</p>
+      <div class="wl-grid">
+        <div class="stack" style="gap:14px">
+          <ul class="wish-rows" id="wl" role="list" style="list-style:none;margin:0;padding:0">${rowsHTML()}</ul>
+          <form class="wish-add" id="wishForm" autocomplete="off">
+            <div class="field"><label for="wNew">Add a wish or paste a link</label><input class="input" id="wNew" placeholder="e.g. Ceramic mug, or https://…" maxlength="${LIMITS.wish}"></div>
+            <button class="btn btn-red" type="submit">${ICON.plus} Add</button>
+          </form>
+          <p class="muted" style="font-size:13px">Saves as you add or remove. Up to ${LIMITS.wishes} wishes.</p>
+        </div>
+        <form class="addr-box" id="addrForm">
+          <div class="field"><label for="addr">Delivery address</label><textarea class="input" id="addr" maxlength="${LIMITS.address}" placeholder="Flat, street, area, city, PIN" autocomplete="street-address">${esc(address)}</textarea></div>
+          <p class="note" style="display:flex;gap:8px;align-items:flex-start">${ICON.lock}<span>Only the person buying for you sees this.</span></p>
+          <button class="btn btn-red btn-block" type="submit" id="saveAddr">Save address</button>
+        </form>
+      </div>`;
+  }
+
+  /* ---------- #fair ---------- */
+  function fairHTML() {
+    const how = `<details class="how-it-works"><summary>How it works</summary>
+      <p>When the host picks names, Fredrick builds one chain through everyone (or a few smaller ones if the don't-pair rules need it). It respects every rule, and nobody gets themselves.</p>
+      <p>Each match is sealed as a SHA-256 hash of the group code, the giver, the receiver and a secret salt. Only the giver ever sees the salt. The list of hashes is sorted, so its order gives nothing away, and published here.</p>
+      <p>On My Santa match, "Check my match" recomputes your hash and finds it on this list. If anyone had swapped a match afterwards, it wouldn't be here.</p>
+      <p>The pairs live only in the AWS Lambda functions and DynamoDB table. No screen, the host's included, ever receives them.</p>
+    </details>`;
+    if (!picked() || !receipt?.drawn)
+      return `<div class="panel-head"><h2 id="fairH">Proof it's fair</h2></div><p class="muted">This appears the moment the host picks names. It lets everyone check nobody changed a match afterwards.</p>${how}`;
+    return `<div class="panel-head"><h2 id="fairH">Proof it's fair</h2><span class="badge-valid">${ICON.check} Everyone matched</span></div>
+      <div class="fair-grid">
+        <div class="fair-ring">${snow(400, 320, 10)}${ringSVG(L.group.cycleLengths)}</div>
+        <div class="stack" style="gap:12px">
+          <p>Everyone is matched, and every don't-pair rule is respected. Nobody can see who got whom.</p>
+          <p class="muted" style="font-size:14px">Proof code <code class="proof-code">${esc(receipt.receipt)}</code></p>
+          <p class="muted" style="font-size:14px">${plural(receipt.hashes.length, 'sealed match', 'sealed matches')} below, shuffled so the order gives nothing away.</p>
+          <div class="hash-list">${receipt.hashes.map((h) => `<code title="${esc(h)}">${esc(h.slice(0, 14))}…</code>`).join('')}</div>
+          ${hasMatch() ? `<p class="note">Check that yours is on the list from <a href="/g/santa?gid=${q}">My Santa match</a>.</p>` : ''}
+        </div>
+      </div>${how}`;
+  }
+
+  function railHTML() {
+    const G = L.group;
+    const text = !picked()
+      ? `${joinedOf(L.members.length, G.expected)}. Names get picked once everyone's in.`
+      : hasMatch()
+        ? 'Names are picked. Shh, your match is a secret.'
+        : 'Names are picked.';
+    return `<div class="rail-fred">${snow(340, 420, 10)}${fred3(picked() ? 'Shh' : 'Wave', 200, picked() ? 'shh' : 'wave', 'home')}<p id="railText">${text}</p></div>`;
   }
 
   function render() {
     const G = L.group;
-    const drawn = G.drawn && L.me.inDraw && !!L.me.slipStatus;
-    const showInvite = !G.drawn || !G.locked;
-    const clip = drawn && L.me.slipStatus === 'opened' ? 'Idle' : 'Peek';
-    const n = L.members.length;
-    const status = drawn
-      ? L.me.slipStatus === 'opened'
-        ? 'You know who you are buying for. Shh.'
-        : 'Your slip is sealed. Only you can open it.'
-      : G.drawn
-        ? 'The draw is done.'
-        : `${joinedOf(n, G.expected)}. ${esc(G.organizerName)} runs the draw once everyone's in.`;
     root.innerHTML = `<header class="page-head">
         <div><p class="page-kicker">Hi ${esc(L.me.name)}</p><h1>${esc(G.name)}</h1>
-          <div class="home-chips" style="margin-top:10px"><span class="chip">Budget ₹${G.budgetInr}</span><span class="chip">${esc(G.exchangeDate)}</span><span class="chip">Code ${esc(G.code)}</span></div></div>
+          <div class="home-chips" style="margin-top:10px"><span class="chip">Budget ₹${G.budgetInr.toLocaleString('en-IN')}</span><span class="chip">Swap day ${esc(G.exchangeDate)}</span><span class="chip">Code ${esc(G.code)}</span></div></div>
       </header>
       <div class="with-rail">
-        <div class="home-cards ${showInvite ? '' : 'one'}">${drawn ? personCard() : waitingCard()}${showInvite ? inviteCard() : ''}</div>
-        <aside class="rail"><div class="rail-fred">${snow(340, 420, 10)}${fred3(clip, 200, drawn ? 'sealed' : 'wave', 'home')}<p>${status}</p></div></aside>
+        <div class="manage-sections">
+          <section class="card panel" id="overview" aria-labelledby="ovH">${overviewHTML()}</section>
+          <section class="card panel" id="wishlist" aria-labelledby="wlH">${wishlistHTML()}</section>
+          <section class="card panel" id="fair" aria-labelledby="fairH">${fairHTML()}</section>
+        </div>
+        <aside class="rail" id="rail">${railHTML()}</aside>
       </div>`;
     hydrate3D();
-    if (drawn && L.me.slipStatus === 'opened') openSlip(false);
+    observeSections(['overview', 'wishlist', 'fair']);
   }
 
-  async function openSlip(first: boolean) {
-    if (revealing) return;
-    revealing = true;
-    const env = document.getElementById('env');
-    try {
-      const [s] = await Promise.all([api<MySlip>('GET', `/groups/${q}/me/slip`), first && !RM ? new Promise((r) => setTimeout(r, 900)) : null]);
-      if (s.status !== 'ready') return;
-      slip = s;
-      document.getElementById('personBody')!.innerHTML = revealedHTML(s);
-      if (first) {
-        play3D('home', 'Celebrate'); // never Dance during the reveal
-        confetti();
-      }
-    } catch (e) {
-      env?.classList.remove('open');
-      toast(esc((e as Error).message), ICON.info);
-    } finally {
-      revealing = false;
-    }
+  /* ---------- wishlist editing ---------- */
+  const paintList = () => {
+    document.getElementById('wl')!.innerHTML = rowsHTML();
+    document.getElementById('wcount')!.textContent = `${wishlist.length} of ${LIMITS.wishes}`;
+  };
+  const addrValue = () => (document.getElementById('addr') as HTMLTextAreaElement | null)?.value.trim() ?? address;
+  async function saveWishes(msg?: string) {
+    const r = await api<{ wishlist: string[]; address: string }>('PUT', `/groups/${q}/me/wishlist`, { wishlist, address: addrValue() });
+    wishlist = r.wishlist;
+    address = r.address;
+    if (msg) toast(msg);
   }
+
+  root.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target as HTMLFormElement;
+    if (f.id === 'addrForm') {
+      const btn = document.getElementById('saveAddr') as HTMLButtonElement;
+      btn.disabled = true;
+      try {
+        await saveWishes('Address saved. Only the person buying for you will see it.');
+      } catch (err) {
+        toast(esc((err as Error).message), ICON.info);
+      } finally {
+        btn.disabled = false;
+      }
+    } else if (f.id === 'wishForm') {
+      const input = document.getElementById('wNew') as HTMLInputElement;
+      const v = input.value.trim();
+      if (!v) return;
+      if (wishlist.length >= LIMITS.wishes) {
+        toast(`Up to ${LIMITS.wishes} wishes. Remove one first.`, ICON.info);
+        return;
+      }
+      wishlist.push(v);
+      input.value = '';
+      paintList();
+      try {
+        await saveWishes();
+      } catch (err) {
+        wishlist.pop();
+        paintList();
+        toast(esc((err as Error).message), ICON.info);
+      }
+      input.focus();
+    }
+  });
 
   root.addEventListener('click', async (e) => {
-    const t = (e.target as HTMLElement).closest('button');
+    const t = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
     if (!t) return;
-    if (t.id === 'reveal' || t.id === 'env') {
-      document.getElementById('env')?.classList.add('open');
-      openSlip(true);
-    } else if (t.id === 'seeWish') {
-      const box = document.getElementById('wishBox')!;
-      box.hidden = !box.hidden;
-      t.setAttribute('aria-expanded', String(!box.hidden));
+    if (t.dataset.delwish !== undefined) {
+      const i = +t.dataset.delwish;
+      const [removed] = wishlist.splice(i, 1);
+      paintList();
+      try {
+        await saveWishes();
+      } catch (err) {
+        wishlist.splice(i, 0, removed);
+        paintList();
+        toast(esc((err as Error).message), ICON.info);
+      }
     } else if (t.id === 'copyLink') {
       try {
         await navigator.clipboard.writeText(joinLink());
@@ -147,30 +217,40 @@ import { loadingView } from '../../lib/views';
     }
   });
 
+  const loadReceipt = async () => {
+    receipt = L.group.drawn ? await api<Receipt>('GET', `/groups/${q}/receipt`).catch(() => null) : null;
+  };
+
   async function main() {
     if (!(await requireAuth())) return;
     try {
       L = await api<Lobby>('GET', `/groups/${q}/lobby`);
+      await loadReceipt();
     } catch (e) {
       root.innerHTML = errorView((e as Error).message);
       return;
     }
+    wishlist = L.me.wishlist.slice();
+    address = L.me.address;
     document.title = `${L.group.name} · Secret Fredrick`;
     render();
-    // Until the draw happens, check in quietly so the slip appears without a reload.
-    const timer = setInterval(async () => {
-      if (document.hidden || L.group.drawn) return;
+    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+    // Check in quietly: new people, names picked, group closed. Only Overview, Proof and the rail refresh,
+    // so whatever you're typing in the wishlist stays put.
+    setInterval(async () => {
+      if (document.hidden) return;
       try {
         const next = await api<Lobby>('GET', `/groups/${q}/lobby`);
-        const changed = next.group.drawn !== L.group.drawn || next.members.length !== L.members.length || next.group.locked !== L.group.locked;
+        const changed =
+          next.group.drawn !== L.group.drawn || next.members.length !== L.members.length || next.group.locked !== L.group.locked || next.group.receipt !== L.group.receipt;
+        const justPicked = next.group.drawn && !L.group.drawn;
         L = next;
-        if (changed) {
-          render();
-          if (L.group.drawn) {
-            clearInterval(timer);
-            toast('The draw is done. Your slip is sealed and waiting.');
-          }
-        }
+        if (!changed) return;
+        await loadReceipt();
+        document.getElementById('overview')!.innerHTML = overviewHTML();
+        document.getElementById('fair')!.innerHTML = fairHTML();
+        document.getElementById('railText')!.textContent = picked() ? (hasMatch() ? 'Names are picked. Shh, your match is a secret.' : 'Names are picked.') : `${joinedOf(L.members.length, L.group.expected)}. Names get picked once everyone's in.`;
+        if (justPicked && hasMatch()) toast('Names are picked. Your match is waiting on My Santa match.');
       } catch {
         /* next tick */
       }

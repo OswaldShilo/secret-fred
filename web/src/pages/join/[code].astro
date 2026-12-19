@@ -76,7 +76,7 @@ export function getStaticPaths() {
           ? 'Welcome! You joined after the draw, so Fredrick spliced you into the chain. 1 other slip changed, 0 secrets exposed.'
           : `Welcome to ${esc(g.name)}! Add a few wishes next.`,
       );
-      location.href = '/g/wishlist?gid=' + encodeURIComponent(g.gid);
+      location.href = '/g/home?gid=' + encodeURIComponent(g.gid) + '#wishlist';
     } catch (e) {
       const err = e as ApiError;
       if (err.body?.locked) {

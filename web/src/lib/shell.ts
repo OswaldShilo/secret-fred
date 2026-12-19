@@ -1,5 +1,5 @@
-// Behaviour for layouts/App.astro: group switcher, per-group hrefs, organiser section, the mobile drawer,
-// and the scroll-highlight for /g/manage's anchored panels.
+// Behaviour for layouts/App.astro: group switcher, per-group hrefs, the host-only link, the mobile drawer,
+// and the scroll-highlight for /g/home's sections.
 import { gidFromUrl } from './api';
 import { currentUser, signOut } from './auth';
 import { myGroups, type MyGroup } from './groups';
@@ -16,7 +16,7 @@ export function lastGid(): string {
   }
 }
 
-/** /g/wishlist?gid=X#hash, keeping the page you're on when you switch groups. */
+/** /g/home?gid=X#hash, keeping the page you're on when you switch groups. */
 const withGid = (href: string, gid: string) => {
   const [path, hash] = href.split('#');
   return `${path}?gid=${encodeURIComponent(gid)}${hash ? '#' + hash : ''}`;
@@ -29,7 +29,7 @@ function setCurrent(key: string) {
   });
 }
 
-/** /g/manage: highlight Members / Exclusions / Draw as their panels scroll into view. */
+/** /g/home: highlight Overview / My wishlist / Proof it's fair as their sections scroll into view. */
 let watching: string[] = [];
 function pickSection() {
   const els = watching.map((id) => document.getElementById(id)).filter((e): e is HTMLElement => !!e);
@@ -41,7 +41,7 @@ function pickSection() {
   const cur = atBottom ? els[els.length - 1] : ([...els].reverse().find((el) => el.getBoundingClientRect().top <= line) ?? els[0]);
   setCurrent(cur.id);
 }
-/** /g/manage: highlight Members / Exclusions / Draw as their panels scroll into view. */
+/** /g/home: highlight Overview / My wishlist / Proof it's fair as their sections scroll into view. */
 export function observeSections(ids: string[]) {
   const first = !watching.length;
   watching = ids;
@@ -61,7 +61,7 @@ function switcherHTML(groups: MyGroup[], gid: string) {
   return `<ul role="list">${groups
     .map((g) => {
       const page = g.role !== 'organizer' && ORG_ONLY.has(here) ? '/g/home' : here.startsWith('/g/') ? here : '/g/home';
-      return `<li><a href="${withGid(page, g.gid)}" ${g.gid === gid ? 'aria-current="true"' : ''}><span>${esc(g.name)}</span><span class="switch-role">${g.role === 'organizer' ? 'Organiser' : 'Member'}</span></a></li>`;
+      return `<li><a href="${withGid(page, g.gid)}" ${g.gid === gid ? 'aria-current="true"' : ''}><span>${esc(g.name)}</span><span class="switch-role">${g.role === 'organizer' ? 'Host' : 'Member'}</span></a></li>`;
     })
     .join('')}</ul><a class="switch-all" href="/groups">All groups</a>`;
 }

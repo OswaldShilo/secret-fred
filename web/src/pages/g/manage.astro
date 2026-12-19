@@ -1,12 +1,13 @@
 ---
-// Manage group (organiser only): three anchored panels the sidebar highlights on scroll —
-// #members (table, remove, invite), #exclusions, #draw (run, stuck explanation, ring, receipt root).
-// The organiser sees the loop's shape and the receipt, never who gives to whom: no API route could tell this page.
+// Manage group (host only): #members (table, remove, invite, close the group), #exclusions ("Don't pair"),
+// #draw ("Pick names": run, the stuck explanation, the ring, the proof code). In code these keep their
+// technical names (exclusions, draw, slip); the screen says don't pair / pick names / match.
+// The host sees that everyone is matched and the proof, never who gives to whom: no API route could tell this page.
 // ?share=1 (straight after "Start a group") opens the "Share your invite" panel at the top.
 import App from '../../layouts/App.astro';
 import { loadingView } from '../../lib/views';
 ---
-<App title="Manage group · Secret Fredrick" active="members" three>
+<App title="Manage group · Secret Fredrick" active="manage" three>
   <div id="root" class="stack"><Fragment set:html={loadingView()} /></div>
 </App>
 <script>
@@ -15,7 +16,6 @@ import { loadingView } from '../../lib/views';
   import { drawBlocker, joinedOf, people, plural } from '../../lib/format';
   import { fred3, fredrick, type Pose } from '../../lib/fredrick';
   import { qrSVG } from '../../lib/qr';
-  import { observeSections } from '../../lib/shell';
   import { ICON, RM, avatar, esc, hydrate3D, listNames, ringSVG, sleep, snow, toast } from '../../lib/ui';
   import { demoTools, errorView, organizersOnly } from '../../lib/views';
 
@@ -43,17 +43,17 @@ import { loadingView } from '../../lib/views';
     return L.members
       .map((m: LobbyMember) => {
         const ex = exNames(m.sub);
-        const slip = !drawn
-          ? '<span class="muted">Waiting</span>'
+        const match = !drawn || !m.inDraw
+          ? `<span class="muted">${drawn ? 'Not taking part' : 'Waiting'}</span>`
           : m.slipStatus === 'updated'
             ? '<span class="chip chip-warn">Updated</span>'
             : m.slipStatus === 'opened'
-              ? '<span class="chip chip-ok">Opened</span>'
-              : '<span class="chip">Sealed</span>';
-        return `<tr data-row="${esc(m.sub)}"><td><span class="who">${avatar(m)}<span>${esc(m.name)}${m.isOrganizer ? ' <span class="chip" style="padding:2px 8px;font-size:12px">Organiser</span>' : ''}<span class="who-city">${esc(m.city)}</span></span></span></td>
+              ? '<span class="chip chip-ok">Seen</span>'
+              : '<span class="chip">Not seen yet</span>';
+        return `<tr data-row="${esc(m.sub)}"><td><span class="who">${avatar(m)}<span>${esc(m.name)}${m.isOrganizer ? ' <span class="role role-org">Host</span>' : ''}<span class="who-city">${esc(m.city)}</span></span></span></td>
       <td data-label="Wishlist">${m.ready ? '<span class="chip chip-ok">' + ICON.check + ' Ready</span>' : '<span class="chip chip-warn">Pending</span>'}</td>
-      <td data-label="Apart from">${ex.length ? `<span class="muted" style="white-space:nowrap">${ex.slice(0, 2).map((x) => esc(nameOf(x))).join(', ')}${ex.length > 2 ? ` <b>+${ex.length - 2}</b>` : ''}</span>` : '<span class="muted">None</span>'}</td>
-      <td data-label="Slip">${slip}</td>
+      <td data-label="Never pairs with">${ex.length ? `<span class="muted" style="white-space:nowrap">${ex.slice(0, 2).map((x) => esc(nameOf(x))).join(', ')}${ex.length > 2 ? ` <b>+${ex.length - 2}</b>` : ''}</span>` : '<span class="muted">None</span>'}</td>
+      <td data-label="Match">${match}</td>
       <td class="act" style="text-align:right">${m.isOrganizer ? '' : `<button class="icon-btn" type="button" data-remove="${esc(m.sub)}" aria-label="Remove ${esc(m.name)} from the group">${ICON.trash}</button>`}</td></tr>`;
       })
       .join('');
@@ -61,7 +61,7 @@ import { loadingView } from '../../lib/views';
 
   function sharePanel() {
     const G = L.group;
-    const wa = 'https://wa.me/?text=' + encodeURIComponent(`Join our Secret Santa "${G.name}" on Secret Fredrick. Budget ₹${G.budgetInr}, exchange on ${G.exchangeDate}. Tap ${joinLink()} or enter code ${G.code}.`);
+    const wa = 'https://wa.me/?text=' + encodeURIComponent(`Join our Secret Santa "${G.name}" on Secret Fredrick. Budget ₹${G.budgetInr}, swap day ${G.exchangeDate}. Tap ${joinLink()} or enter code ${G.code}.`);
     return `<section class="card share-panel" aria-labelledby="shareH">
       <div class="qr-box">${qrSVG(joinLink(), G.name)}</div>
       <div class="share-copy">
@@ -81,27 +81,28 @@ import { loadingView } from '../../lib/views';
     const pose: Pose = flashPose || (drawing ? 'draw' : stuck ? 'stuck' : G.drawn ? 'shh' : 'draw');
     const firstSub = L.members[0]?.sub ?? '';
     const blocker = drawBlocker(inDraw());
+    const rules = excl().length;
     const stuckHTML = stuck
       ? `<div class="stuck">
-      <b style="font-family:Fredoka,sans-serif;font-size:19px">Fredrick can't make a valid draw</b>
-      <p style="font-size:15px">${esc(listNames(stuck.givers.map((g) => g.name)))} can only give to ${stuck.recipients.length ? esc(listNames(stuck.recipients.map((r) => r.name))) : 'nobody'}. That's ${people(stuck.givers.length)} for ${plural(stuck.recipients.length, 'possible recipient')}.</p>
-      <p class="muted" style="font-size:14px">Relax one of these rules:</p>
+      <b style="font-family:Fredoka,sans-serif;font-size:19px">Fredrick can't match everyone yet</b>
+      <p style="font-size:15px">${esc(listNames(stuck.givers.map((g) => g.name)))} can only buy for ${stuck.recipients.length ? esc(listNames(stuck.recipients.map((r) => r.name))) : 'nobody'}. That's ${people(stuck.givers.length)} for ${plural(stuck.recipients.length, 'possible person', 'possible people')}.</p>
+      <p class="muted" style="font-size:14px">Allow one of these pairs:</p>
       <div class="who-row">${stuck.suggestions.map((s) => `<button class="chip" type="button" data-unex="${esc(s.a)},${esc(s.b)}" style="cursor:pointer;min-height:44px">Allow ${esc(s.aName)} ↔ ${esc(s.bName)}</button>`).join('')}</div>
     </div>`
       : '';
     const drawBody = drawing
-      ? `<div style="display:grid;place-items:center;padding:12px 0"><div class="${RM ? '' : 'shake'}">${fredrick('draw', 170)}</div><p style="text-align:center">Shaking the bowl… checking every exclusion.</p></div>`
+      ? `<div style="display:grid;place-items:center;padding:12px 0"><div class="${RM ? '' : 'shake'}">${fredrick('draw', 170)}</div><p style="text-align:center">Picking names… checking every rule.</p></div>`
       : G.drawn
         ? `${ringSVG(G.cycleLengths)}<div style="display:flex;justify-content:center;margin-top:-8px">${fredrick(pose, 120)}</div>
-      <div class="receipt"><span>${ICON.shield} Fairness receipt</span><code>${esc(G.receipt)}</code></div>
-      <p style="font-size:14px;opacity:.85">${plural(inDraw(), 'slip')} sealed · ${opened} opened. You can see that the loop is valid, never who gave to whom.</p>
-      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-outline-light btn-sm" type="button" id="redraw">Redraw everything</button></div>`
+      <div class="receipt"><span>${ICON.shield} Proof it's fair</span><code>${esc(G.receipt)}</code></div>
+      <p style="font-size:14px;opacity:.85">${opened} of ${people(inDraw())} have seen their match. You can't see who got whom.</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-outline-light btn-sm" type="button" id="redraw">Pick again</button><a class="btn btn-cream btn-sm" href="/g/home?gid=${q}#fair">See the proof</a></div>`
         : `<div style="display:grid;place-items:center">${fredrick(pose, 150)}</div>${stuckHTML}
-      <p style="font-size:15px;opacity:.9">${stuck ? 'Fix a rule above, then try again.' : `${people(inDraw())} in the draw, ${plural(excl().length, 'exclusion')}. Fredrick looks for one loop through everyone.`}</p>
-      <button class="btn btn-red btn-block" type="button" id="run" ${blocker ? 'disabled aria-describedby="drawWhy"' : ''}>${ICON.shuffle} Run the draw</button>
+      <p style="font-size:15px;opacity:.9">${stuck ? 'Allow a pair above, then try again.' : `${people(inDraw())} taking part, ${plural(rules, "don't-pair rule")}. Fredrick will match everyone in one go.`}</p>
+      <button class="btn btn-red btn-block" type="button" id="run" ${blocker ? 'disabled aria-describedby="drawWhy"' : ''}>${ICON.shuffle} Pick names</button>
       ${blocker ? `<p class="draw-reason" id="drawWhy">${esc(blocker)}</p>` : ''}`;
     root.innerHTML = `<header class="page-head">
-      <div><p class="page-kicker">Organiser</p><h1>${esc(G.name)}</h1><p class="muted">${joinedOf(n, G.expected)} · Budget ₹${G.budgetInr} · Exchange on ${esc(G.exchangeDate)} · Invite code <b>${G.code}</b></p></div>
+      <div><p class="page-kicker">Host</p><h1>${esc(G.name)}</h1><p class="muted">${joinedOf(n, G.expected)} · Budget ₹${G.budgetInr} · Swap day ${esc(G.exchangeDate)} · Code <b>${G.code}</b></p></div>
       ${shareOpen ? '' : `<button class="btn btn-red btn-sm" type="button" id="openShare">${ICON.qr} Share invite</button>`}
     </header>
     ${shareOpen ? sharePanel() : ''}
@@ -109,31 +110,32 @@ import { loadingView } from '../../lib/views';
       <div class="manage-sections">
         <section class="card panel" id="members" aria-labelledby="mh">
           <div class="panel-head"><h2 id="mh">Members <span class="count">${n}</span></h2><span class="muted" style="font-size:14px">${ready} of ${n} wishlists ready</span></div>
-          <div class="table-wrap"><table class="members-table"><thead><tr><th>Name</th><th>Wishlist</th><th>Kept apart from</th><th>Slip</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody id="rows">${rowsHTML()}</tbody></table></div>
+          <div class="table-wrap"><table class="members-table"><thead><tr><th>Name</th><th>Wishlist</th><th>Never pairs with</th><th>Match</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody id="rows">${rowsHTML()}</tbody></table></div>
           <form class="form-row" id="addForm" autocomplete="off">
-            <div class="field"><label for="lateLink">Add someone${G.drawn ? ' (late joiner)' : ''}</label><input class="input" id="lateLink" readonly value="${esc(joinLink())}"></div>
+            <div class="field"><label for="lateLink">Invite link</label><input class="input" id="lateLink" readonly value="${esc(joinLink())}"></div>
             <button class="btn btn-ghost btn-sm" type="submit">${ICON.copy} Copy invite</button>
+            ${demoTools() ? '<button class="btn btn-ghost btn-sm" type="button" id="simJoin">Demo: add a friend</button>' : ''}
           </form>
-          <p class="muted" style="font-size:13px">Everyone joins from their own phone with the link, the QR or code <b>${G.code}</b>.${G.drawn ? ' Joining after the draw splices them into the chain: 1 slip updated, 0 secrets exposed.' : ''}${G.locked ? ' The group is locked right now; unlock it on the Lobby & QR page first.' : ''}</p>
+          <p class="muted" style="font-size:13px">Friends join from their own phone with the link, the QR or code <b>${G.code}</b>.${G.drawn ? " Late joiners get added without changing anyone else's match." : ''}</p>
+          <label class="toggle-row"><span>Close the group <span class="muted" style="font-weight:400">(nobody new can join)</span></span><input type="checkbox" role="switch" id="lockT" ${G.locked ? 'checked' : ''}><span class="switch" aria-hidden="true"></span></label>
         </section>
         <section class="card panel" id="exclusions" aria-labelledby="eh">
-          <div class="panel-head"><h2 id="eh">Exclusions</h2>${demoTools() && !G.drawn ? '<button class="btn btn-ghost btn-sm" type="button" id="impossible">Try an impossible setup</button>' : ''}</div>
-          <p class="muted" style="font-size:15px">People in a pair never draw each other, in either direction.</p>
-          <div class="excl-list">${excl().length ? excl().map(({ a, b }) => `<span class="chip">${esc(nameOf(a))} ↔ ${esc(nameOf(b))}<button type="button" data-unex="${esc(a)},${esc(b)}" aria-label="Remove exclusion between ${esc(nameOf(a))} and ${esc(nameOf(b))}" ${G.drawn ? 'disabled' : ''}>${ICON.x}</button></span>`).join('') : '<span class="muted">No exclusions yet.</span>'}</div>
-          ${G.drawn ? '<p class="note">Exclusions are locked once the draw is sealed. Redraw to change them.</p>' : n < 2 ? '<p class="note">Exclusions need at least two people in the group.</p>' : `<form class="form-row" id="exForm"><div class="field"><label for="exA">Keep</label><select class="select" id="exA">${optsFor('')}</select></div><div class="field"><label for="exB">apart from</label><select class="select" id="exB">${optsFor(firstSub)}</select></div><button class="btn btn-ghost btn-sm" type="submit">Keep apart</button></form>`}
+          <div class="panel-head"><h2 id="eh">Don't pair</h2>${demoTools() && !G.drawn ? '<button class="btn btn-ghost btn-sm" type="button" id="impossible">Try an impossible setup</button>' : ''}</div>
+          <p class="muted" style="font-size:15px">These two will never be matched with each other, either way round.</p>
+          <div class="excl-list">${rules ? excl().map(({ a, b }) => `<span class="chip">${esc(nameOf(a))} ↔ ${esc(nameOf(b))}<button type="button" data-unex="${esc(a)},${esc(b)}" aria-label="Allow ${esc(nameOf(a))} and ${esc(nameOf(b))} to be paired" ${G.drawn ? 'disabled' : ''}>${ICON.x}</button></span>`).join('') : '<span class="muted">No rules yet.</span>'}</div>
+          ${G.drawn ? '<p class="note">Rules are fixed once names are picked. Pick again to change them.</p>' : n < 2 ? '<p class="note">Add at least two people to set a rule.</p>' : `<form class="form-row" id="exForm"><div class="field"><label for="exA">Don't pair</label><select class="select" id="exA">${optsFor('')}</select></div><div class="field"><label for="exB">with</label><select class="select" id="exB">${optsFor(firstSub)}</select></div><button class="btn btn-ghost btn-sm" type="submit">Don't pair them</button></form>`}
         </section>
         <section class="draw-card" id="draw" aria-labelledby="dh">${snow(380, 700, 12)}
-          <div class="panel-head" style="position:relative"><h2 id="dh">Draw</h2>${G.drawn ? `<span class="badge-valid">${ICON.check} Valid</span>` : stuck ? '<span class="chip chip-red">Not possible yet</span>' : '<span class="chip chip-pine">Not drawn</span>'}</div>
+          <div class="panel-head" style="position:relative"><h2 id="dh">Pick names</h2>${G.drawn ? `<span class="badge-valid">${ICON.check} Names picked</span>` : stuck ? '<span class="chip chip-red">Can\'t match yet</span>' : '<span class="chip chip-pine">Names not picked yet</span>'}</div>
           <div style="position:relative;display:flex;flex-direction:column;gap:14px">${drawBody}</div>
         </section>
       </div>
       <aside class="rail"><div class="rail-fred">${snow(340, 460, 10)}${fred3(stuck ? 'Think' : G.drawn ? 'Shh' : 'Wave', 200, stuck ? 'stuck' : G.drawn ? 'shh' : 'wave', 'manage')}
-        <h2>${G.drawn ? 'Sealed' : joinedOf(n, G.expected)}</h2>
-        <p>${G.drawn ? `${opened} of ${plural(inDraw(), 'slip')} opened. Nobody, you included, can see the pairs.` : blocker ? `${esc(blocker)}. Share the invite to fill the seats.` : `${ready} of ${n} wishlists ready. Run the draw when everyone's in.`}</p>
+        <h2>${G.drawn ? 'Names picked' : joinedOf(n, G.expected)}</h2>
+        <p>${G.drawn ? `${opened} of ${people(inDraw())} have seen their match. Nobody can see who got whom.` : blocker ? `${esc(blocker)}. Share the invite to fill the seats.` : `${ready} of ${n} wishlists ready. Pick names when everyone's in.`}</p>
       </div></aside>
     </div>`;
     hydrate3D();
-    observeSections(['members', 'exclusions', 'draw']);
   }
 
   async function reload() {
@@ -172,7 +174,7 @@ import { loadingView } from '../../lib/views';
     }
     await reload();
     render();
-    toast(`Draw done. ${res.slips} slips sealed, and nobody (you included) can see the pairs.`);
+    toast('Names picked! Nobody, not even you, can see who got whom.');
   }
 
   async function removeMember(sub: string) {
@@ -192,9 +194,9 @@ import { loadingView } from '../../lib/views';
       }, 4200);
     }
     render();
-    if (!r.drawn) toast(`${esc(name)} left the group.${r.cleared ? ' Fewer than 3 people remain, so the draw was cleared.' : ''}`, ICON.info);
-    else if (r.fullRedraw) toast(`${esc(name)} left. No small fix existed, so every slip was redrawn and resealed.`, ICON.info);
-    else toast(`${esc(name)} left the group. Chain retied: ${r.changedSlips} slip${r.changedSlips > 1 ? 's' : ''} updated, 0 secrets exposed.`);
+    if (!r.drawn) toast(`${esc(name)} left the group.${r.cleared ? ' Under 3 people now, so names were un-picked.' : ''}`, ICON.info);
+    else if (r.fullRedraw) toast(`${esc(name)} left. Fredrick picked everyone's names again.`, ICON.info);
+    else toast(`${esc(name)} left. ${plural(r.changedSlips, 'match', 'matches')} updated; nobody else's changed.`);
   }
 
   /** Demo only: Meera and Dev (or any two members) may each only give to Kabir (or a third member). */
@@ -218,7 +220,7 @@ import { loadingView } from '../../lib/views';
     stuck = null;
     await reload();
     render();
-    toast('Loaded a tricky setup. Now press "Run the draw".', ICON.info);
+    toast('Loaded a tricky setup. Now press "Pick names".', ICON.info);
   }
 
   document.addEventListener('click', (e) => {
@@ -232,6 +234,13 @@ import { loadingView } from '../../lib/views';
     } else if (t.id === 'run') act(runDraw);
     else if (t.id === 'redraw') act(runDraw);
     else if (t.id === 'impossible') act(loadImpossible);
+    else if (t.id === 'simJoin')
+      act(async () => {
+        const r = await api<{ name: string; city: string }>('POST', `/groups/${q}/demo/members`);
+        await reload();
+        render();
+        toast(`${esc(r.name)} joined from ${esc(r.city)}.`);
+      });
     else if (t.dataset.remove) act(() => removeMember(t.dataset.remove!));
     else if (t.dataset.unex) {
       const [a, b] = t.dataset.unex.split(',');
@@ -240,7 +249,7 @@ import { loadingView } from '../../lib/views';
         stuck = null;
         await reload();
         render();
-        toast(`${esc(nameOf(a))} and ${esc(nameOf(b))} can now draw each other.`, ICON.info);
+        toast(`${esc(nameOf(a))} and ${esc(nameOf(b))} can be paired again.`, ICON.info);
       });
     }
   });
@@ -250,9 +259,21 @@ import { loadingView } from '../../lib/views';
       .then(() => toast('Invite link copied. Paste it in your WhatsApp group.'))
       .catch(() => toast('Invite link: ' + esc(joinLink()), ICON.info));
   }
-  // "Keep X apart from …" never offers X again.
-  document.addEventListener('change', (e) => {
+  // "Don't pair X with …" never offers X again.
+  document.addEventListener('change', async (e) => {
     const el = e.target as HTMLSelectElement;
+    if (el.id === 'lockT') {
+      const locked = (el as unknown as HTMLInputElement).checked;
+      try {
+        await api('PATCH', `/groups/${q}`, { locked });
+        L.group.locked = locked;
+        toast(locked ? 'Group closed. The QR and code no longer let anyone join.' : 'Group open again. The QR works.', ICON.info);
+      } catch (err) {
+        (el as unknown as HTMLInputElement).checked = !locked;
+        toast(esc((err as Error).message), ICON.info);
+      }
+      return;
+    }
     if (el.id !== 'exA') return;
     const b = document.getElementById('exB') as HTMLSelectElement;
     const keep = b.value;
@@ -271,7 +292,7 @@ import { loadingView } from '../../lib/views';
         return;
       }
       if (excl().some((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a))) {
-        toast('Those two are already kept apart.', ICON.info);
+        toast("Those two are already never paired.", ICON.info);
         return;
       }
       act(async () => {
@@ -279,7 +300,7 @@ import { loadingView } from '../../lib/views';
         L.exclusions = r.exclusions;
         stuck = null;
         render();
-        toast(`${esc(nameOf(a))} and ${esc(nameOf(b))} will never draw each other.`);
+        toast(`${esc(nameOf(a))} and ${esc(nameOf(b))} will never be paired.`);
       });
     }
   });
@@ -303,7 +324,7 @@ import { loadingView } from '../../lib/views';
     document.title = `${L.group.name} · Secret Fredrick`;
     render();
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
-    // Keep the members table fresh (joins, wishlists, opened slips) without disturbing the forms.
+    // Keep the members table fresh (joins, wishlists, seen matches) without disturbing the forms.
     setInterval(async () => {
       if (busy || drawing || document.hidden) return;
       try {

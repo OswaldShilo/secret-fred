@@ -1,15 +1,13 @@
 ---
 // The signed-in app shell: top bar + ONE left sidebar + content. Every /groups, /profile and /g/* page uses it.
-// The sidebar is the only navigation (no bottom tabs, no duplicate "Manage" links). Below 900px it becomes a
-// drawer opened from the "Menu" button. lib/shell.ts fills in the group switcher, the hrefs and the
-// organiser-only section once it knows the current group and your role.
+// The sidebar is the only navigation (no bottom tabs). A group has two pages: /g/home (Overview, My wishlist,
+// Proof it's fair, as sections) and /g/santa (My Santa match); hosts also get /g/manage. Below 900px the
+// sidebar becomes a drawer opened from the "Menu" button. lib/shell.ts fills in the group switcher, the
+// hrefs and the host-only link once it knows the current group and your role.
 import Base from './Base.astro';
 import { ICON } from '../lib/ui';
 
-export type NavKey =
-  | 'overview' | 'wishlist' | 'santa' | 'lobby' | 'receipt'
-  | 'members' | 'exclusions' | 'draw'
-  | 'groups' | 'profile';
+export type NavKey = 'overview' | 'wishlist' | 'fair' | 'santa' | 'manage' | 'groups' | 'profile';
 interface Props {
   title?: string;
   active: NavKey;
@@ -20,17 +18,12 @@ interface Props {
 const { title, active, three = false, group = true } = Astro.props;
 const i20 = (svg: string) => svg.replace(/width="26" height="26"/, 'width="20" height="20"');
 const groupLinks: [NavKey, string, string, string][] = [
-  ['overview', '/g/home', 'Overview', i20(ICON.home)],
-  ['wishlist', '/g/wishlist', 'My wishlist', i20(ICON.heart)],
-  ['santa', '/g/santa', 'My Santa slip', i20(ICON.gift)],
-  ['lobby', '/g/lobby', 'Lobby & QR', ICON.qr],
-  ['receipt', '/g/receipt', 'Fairness receipt', ICON.shield],
+  ['overview', '/g/home#overview', 'Overview', i20(ICON.home)],
+  ['wishlist', '/g/home#wishlist', 'My wishlist', i20(ICON.heart)],
+  ['fair', '/g/home#fair', "Proof it's fair", ICON.shield],
+  ['santa', '/g/santa', 'My Santa match', i20(ICON.gift)],
 ];
-const orgLinks: [NavKey, string, string, string][] = [
-  ['members', '/g/manage#members', 'Manage members', ICON.users],
-  ['exclusions', '/g/manage#exclusions', 'Exclusions', ICON.ban],
-  ['draw', '/g/manage#draw', 'Draw', ICON.shuffle],
-];
+const hostLinks: [NavKey, string, string, string][] = [['manage', '/g/manage', 'Manage group', ICON.users]];
 const cur = (k: NavKey) => (k === active ? 'page' : undefined);
 ---
 <Base title={title} three={three}>
@@ -56,8 +49,8 @@ const cur = (k: NavKey) => (k === active ? 'page' : undefined);
         )}
         {group && (
           <nav class="side-group" id="orgNav" aria-labelledby="orgTitle" hidden>
-            <span class="side-title" id="orgTitle">Organiser</span>
-            {orgLinks.map(([k, href, label, icon]) => (
+            <span class="side-title" id="orgTitle">Host</span>
+            {hostLinks.map(([k, href, label, icon]) => (
               <a href={href} data-nav={k} data-gid-href aria-current={cur(k)}><Fragment set:html={icon} />{label}</a>
             ))}
           </nav>
