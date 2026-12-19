@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { destinationAfterSignIn, finishSignIn, safeNext } from '../src/lib/route';
+import { destinationAfterSignIn, finishSignIn, memberRedirect, safeNext, signInUrl } from '../src/lib/route';
 
 /* ---------- browser storage + a fake Cognito ---------- */
 class MemStorage {
@@ -64,6 +64,39 @@ describe('safeNext', () => {
     for (const bad of [null, '', 'https://evil.example', '//evil.example', '/\\evil.example', 'javascript:alert(1)', '/signin', '/signin?next=%2F', '/signin/', '/a\nb'])
       expect(safeNext(bad)).toBeNull();
   });
+});
+
+describe('safeNext: external URLs', () => {
+  it('rejects every way of naming another origin', () => {
+    for (const bad of ['https://evil.com', '//evil.com/x', '/\\evil.com', 'javascript:alert(1)', '%2F%2Fevil.com'])
+      expect(safeNext(bad)).toBeNull();
+  });
+  it('a value decoded by URLSearchParams that starts with // is rejected', () => {
+    const next = new URLSearchParams('next=%2F%2Fevil.com').get('next');
+    expect(next).toBe('//evil.com');
+    expect(safeNext(next)).toBeNull();
+  });
+});
+
+describe('signInUrl', () => {
+  it('carries a protected page as ?next=', () => {
+    expect(signInUrl('/g/home?gid=x')).toBe('/signin?next=%2Fg%2Fhome%3Fgid%3Dx');
+  });
+  it('never points back at sign-in or at another origin', () => {
+    expect(signInUrl('/signin?next=/x')).toBe('/signin');
+    expect(signInUrl('//evil.com')).toBe('/signin');
+  });
+});
+
+describe('memberRedirect', () => {
+  const mine = [
+    { gid: 'g1', role: 'member' },
+    { gid: 'g 2', role: 'organizer' },
+  ];
+  it('sends a member to the group overview', () => expect(memberRedirect(mine, 'g1')).toBe('/g/home?gid=g1'));
+  it('sends the host to the group overview, gid encoded', () => expect(memberRedirect(mine, 'g 2')).toBe('/g/home?gid=g%202'));
+  it('returns null for a non-member', () => expect(memberRedirect(mine, 'g3')).toBeNull());
+  it('returns null for an empty list', () => expect(memberRedirect([], 'g1')).toBeNull());
 });
 
 describe('routing after sign-in', () => {
