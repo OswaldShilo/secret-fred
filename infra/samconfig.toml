@@ -18,7 +18,7 @@ resolve_s3 = true
 tags = "project=secret-fredrick"
 confirm_changeset = true
 # Stage=prod: CORS allows only the site. Stage=dev adds http://127.0.0.1:4321 for `npm run dev` against AWS.
-parameter_overrides = "Stage=prod DemoMode=false SesIdentityArn=arn:aws:ses:ap-south-1:065948378116:identity/oswaldshiloo@gmail.com SesFromEmail=oswaldshiloo@gmail.com AlarmEmail=oswaldshiloo@gmail.com"
+parameter_overrides = "Stage=dev DemoMode=false SesIdentityArn=arn:aws:ses:ap-south-1:065948378116:identity/oswaldshiloo@gmail.com SesFromEmail=oswaldshiloo@gmail.com AlarmEmail=oswaldshiloo@gmail.com GmailSender=secretfredrick.wemakedevs@gmail.com"
 
 [default.validate.parameters]
 lint = true

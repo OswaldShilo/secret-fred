@@ -28,6 +28,10 @@ Parameters:
     Default: 'false'
     AllowedValues: ['true', 'false']
     Description: Enables POST /groups/{gid}/demo/members ("simulate a friend scanning") for the demo video.
+  GmailSender:
+    Type: String
+    Default: secretfredrick.wemakedevs@gmail.com
+    Description: Gmail account EmailSenderFunction signs in to (smtp.gmail.com) and sends codes from. Its app password is the SSM SecureString /secret-fredrick/gmail-app-password.
   AlarmEmail:
     Type: String
     Default: ''
@@ -119,6 +123,13 @@ Resources:
       AccountRecoverySetting:
         RecoveryMechanisms:
           - { Name: verified_email, Priority: 1 }
+      # Codes go out through EmailSenderFunction (Gmail SMTP), not SES: SES is still in the sandbox.
+      # Cognito encrypts each code with SenderKey before handing it over. See docs/email-delivery.md.
+      LambdaConfig:
+        CustomEmailSender:
+          LambdaArn: !GetAtt EmailSenderFunction.Arn
+          LambdaVersion: V1_0
+        KMSKeyID: !GetAtt SenderKey.Arn
 
   UserPoolClient:
     Type: AWS::Cognito::UserPoolClient
@@ -171,6 +182,118 @@ Resources:
               issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}
               audience:
                 - !Ref UserPoolClient
+
+  # ---------- sign-in email: Cognito -> KMS-encrypted code -> EmailSenderFunction -> Gmail SMTP ----------
+  SenderKey:
+    Type: AWS::KMS::Key
+    Properties:
+      Description: Secret Fredrick - Cognito encrypts sign-in codes for the custom email sender with this key
+      KeySpec: SYMMETRIC_DEFAULT
+      KeyUsage: ENCRYPT_DECRYPT
+      EnableKeyRotation: true
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AccountAdmin
+            Effect: Allow
+            Principal: { AWS: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:root' }
+            Action: kms:*
+            Resource: '*'
+          # aws:SourceArn matches this account's user pools rather than the exact pool ARN: the pool
+          # references this key (LambdaConfig.KMSKeyID), so naming the pool here is a circular dependency
+          # CloudFormation rejects. SourceAccount + the cognito-idp principal still pin it to this account.
+          - Sid: CognitoEncryptsCodes
+            Effect: Allow
+            Principal: { Service: cognito-idp.amazonaws.com }
+            Action: kms:Encrypt
+            Resource: '*'
+            Condition:
+              StringEquals: { 'aws:SourceAccount': !Ref AWS::AccountId }
+              ArnLike: { 'aws:SourceArn': !Sub 'arn:${AWS::Partition}:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/*' }
+          - Sid: SenderDecryptsCodes
+            Effect: Allow
+            Principal: { AWS: !GetAtt EmailSenderFunctionRole.Arn }
+            Action: kms:Decrypt
+            Resource: '*'
+
+  SenderKeyAlias:
+    Type: AWS::KMS::Alias
+    Properties:
+      AliasName: alias/secret-fredrick-cognito-sender
+      TargetKeyId: !Ref SenderKey
+
+  EmailSenderLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub '/aws/lambda/${AWS::StackName}/email-sender', RetentionInDays: 14 }
+
+  EmailSenderFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Cognito CustomEmailSender - decrypts the sign-in code and sends it through Gmail SMTP
+      Handler: emailSender.handler
+      Timeout: 10
+      MemorySize: 256
+      LoggingConfig: { LogGroup: !Ref EmailSenderLogs, LogFormat: Text }
+      Environment:
+        Variables:
+          KEY_ARN: !GetAtt SenderKey.Arn
+          SENDER_EMAIL: !Ref GmailSender
+          SITE_URL: !Ref SiteUrl
+          APP_PASSWORD_PARAM: /secret-fredrick/gmail-app-password
+      # kms:Decrypt on SenderKey comes from the key policy (an IAM statement naming the key would make
+      # the role depend on the key while the key policy depends on the role).
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Sid: ReadGmailAppPassword
+              Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/secret-fredrick/gmail-app-password'
+            - Sid: DecryptItWithTheSsmKey
+              Effect: Allow
+              Action: kms:Decrypt
+              Resource: !Sub 'arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:key/*'
+              Condition:
+                StringEquals:
+                  'kms:ViaService': !Sub 'ssm.${AWS::Region}.amazonaws.com'
+                  'kms:EncryptionContext:PARAMETER_ARN': !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/secret-fredrick/gmail-app-password'
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        OutExtension: [.js=.mjs]
+        Target: es2022
+        Platform: node
+        Minify: true
+        Sourcemap: true
+        EntryPoints: [emailSender.ts]
+        Banner:
+          - "js=import { createRequire } from 'module'; const require = createRequire(import.meta.url);"
+
+  EmailSenderInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref EmailSenderFunction
+      Principal: cognito-idp.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !GetAtt UserPool.Arn
+
+  EmailSenderErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${AWS::StackName}-email-sender-errors
+      AlarmDescription: Sign-in codes failed to send (Gmail SMTP or KMS)
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref EmailSenderFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasAlarmEmail, [!Ref AlarmTopic], !Ref AWS::NoValue]
 
   # ---------- functions ----------
   # IAM: each function gets only the DynamoDB actions it uses, on this table only.
@@ -313,6 +436,26 @@ Resources:
       Subscription:
         - { Protocol: email, Endpoint: !Ref AlarmEmail }
 
+  # SES bounce/complaint notifications for the sending identity go to the same topic (wired up with
+  # `aws ses set-identity-notification-topic`, which CloudFormation has no resource for; see
+  # docs/ses-production-access.md).
+  AlarmTopicSesPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Condition: HasAlarmEmail
+    Properties:
+      Topics: [!Ref AlarmTopic]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: SesBounceAndComplaintNotifications
+            Effect: Allow
+            Principal: { Service: ses.amazonaws.com }
+            Action: sns:Publish
+            Resource: !Ref AlarmTopic
+            Condition:
+              StringEquals: { 'aws:SourceAccount': !Ref AWS::AccountId }
+              ArnLike: { 'aws:SourceArn': !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*' }
+
   GroupsErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
@@ -389,6 +532,10 @@ Outputs:
     Value: !Ref AWS::Region
   TableName:
     Value: !Ref Table
+  AlarmTopicArn:
+    Condition: HasAlarmEmail
+    Description: Alarms and SES bounce/complaint notifications
+    Value: !Ref AlarmTopic
   CorsOrigin:
     Description: The site allowed to call the API
     Value: !Ref SiteUrl
