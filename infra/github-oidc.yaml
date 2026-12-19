@@ -25,7 +25,7 @@ Parameters:
     Description: The secret-fredrick-web stack's ArtifactBucket output.
   InstanceId:
     Type: String
-    Default: i-049889196b3978897
+    Default: i-006751add196990ec
     AllowedPattern: '^i-[0-9a-f]{8,17}$'
     Description: The secret-fredrick-web stack's InstanceId output.
   DistributionId:

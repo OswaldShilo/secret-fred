@@ -6,7 +6,7 @@ set up by hand in the console.
 | Stack | Template | What it holds |
 |---|---|---|
 | `secret-fredrick` | `infra/template.yaml` (SAM) | HTTP API + JWT authorizer, 3 Lambdas (Node 22, arm64), DynamoDB `SecretFredrick` (PITR on), Cognito `secret-fredrick-users` (email one-time codes via SES), alarms, 14-day logs |
-| `secret-fredrick-web` | `infra/web.yaml` | CloudFront, EC2 t4g.small + Nginx (AL2023 arm64), Elastic IP, security group, artifact bucket, SSM parameter with the site URL |
+| `secret-fredrick-web` | `infra/web.yaml` | CloudFront, EC2 t4g.micro + Nginx (AL2023 arm64), Elastic IP, security group, artifact bucket, SSM parameter with the site URL |
 | `secret-fredrick-github-oidc` (CI) | `infra/github-oidc.yaml` | GitHub OIDC provider and the deploy role for `.github/workflows/deploy.yml` |
 
 ## Architecture
@@ -17,7 +17,7 @@ flowchart LR
     U[Phone / laptop]
   end
   U -- "HTTPS (HTTP/2, HTTP/3)" --> CF["CloudFront<br/>*.cloudfront.net or custom domain<br/>HSTS · CSP · nosniff"]
-  CF -- "HTTP :80<br/>(origin-facing prefix list only)" --> EC2["EC2 t4g.small · AL2023<br/>Nginx: /var/www/secret-fredrick/current<br/>(Elastic IP)"]
+  CF -- "HTTP :80<br/>(origin-facing prefix list only)" --> EC2["EC2 t4g.micro · AL2023<br/>Nginx: /var/www/secret-fredrick/current<br/>(Elastic IP)"]
   U -- "HTTPS + Cognito ID token" --> APIGW["API Gateway HTTP API<br/>JWT authorizer · CORS = site only"]
   U -- "EMAIL_OTP sign-in" --> COG["Cognito user pool<br/>secret-fredrick-users"]
   COG -- codes --> SES[(SES)]
@@ -113,7 +113,12 @@ What `deploy-web.sh` does:
 1. Writes `.env.production` from both stacks.
 2. Runs `npm run build`, then writes `release.txt` with the release timestamp.
 3. Fails if the build points at the local mock API.
-4. Updates the CSP hashes in the web stack if the inline scripts changed.
+4. Updates the CSP hashes in the web stack if the inline scripts changed. This is a change set that
+   `scripts/changeset-guard.mjs` reviews first: if any resource would be replaced or deleted (above all the EC2
+   instance), it prints what and aborts without changing anything. `scripts/deploy-web-stack.sh` works the
+   same way. Override with `ALLOW_REPLACEMENT=1` only after the owner agrees. Why: on 2026-12-20 a CSP-only
+   update replaced the instance, because the AMI parameter tracked "latest AL2023" and AWS had published a
+   newer image. The AMI is now pinned in `infra/web.yaml`.
 5. Packs `web/dist` with tar and copies it with `aws s3 cp` to `s3://<bucket>/releases/<ts>/`.
 6. Runs `deploy/remote/release.sh` on the instance with `ssm send-command` (AWS-RunShellScript). That script
    downloads and unpacks the release, installs `nginx.conf` if it changed (with a guard), switches the symlink
@@ -212,7 +217,7 @@ api() { aws cloudformation describe-stacks --region ap-south-1 --stack-name secr
   --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
 gh variable set AWS_ROLE_ARN       -R $R --body arn:aws:iam::065948378116:role/secret-fredrick-github-deploy
 gh variable set ARTIFACT_BUCKET    -R $R --body secret-fredrick-web-artifacts-065948378116-ap-south-1
-gh variable set INSTANCE_ID        -R $R --body i-049889196b3978897
+gh variable set INSTANCE_ID        -R $R --body i-006751add196990ec
 gh variable set CF_DISTRIBUTION_ID -R $R --body E3CAWHK8CEKG5T
 gh variable set PUBLIC_API_URL             -R $R --body "$(api ApiUrl)"
 gh variable set PUBLIC_USER_POOL_ID        -R $R --body "$(api UserPoolId)"
@@ -238,7 +243,7 @@ IDs change. Update the `INSTANCE_ID` and `CF_DISTRIBUTION_ID` variables, and red
 |---|---|
 | `s3:PutObject`, `s3:GetObject` | `arn:aws:s3:::secret-fredrick-web-artifacts-065948378116-ap-south-1/releases/*` |
 | `s3:ListBucket` (prefix `releases/*` only) | the artifact bucket |
-| `ssm:SendCommand` | instance `i-049889196b3978897` and the `AWS-RunShellScript` document, nothing else |
+| `ssm:SendCommand` | instance `i-006751add196990ec` and the `AWS-RunShellScript` document, nothing else |
 | `ssm:GetCommandInvocation`, `ssm:ListCommandInvocations` | `*` (no resource-level permissions exist) |
 | `ec2:DescribeInstances` | `*` (read-only; no start, stop or modify) |
 | `cloudfront:CreateInvalidation`, `cloudfront:GetInvalidation` | distribution `E3CAWHK8CEKG5T` |
@@ -266,16 +271,17 @@ not apply. These are monthly figures at the time of writing:
 
 | Item | Monthly | Notes |
 |---|---|---|
-| EC2 t4g.small, 24×7 | ≈ $12.26 | $0.0168/h. Standard CPU credits, so no burst surcharge. (t4g.micro, ≈ $6.10, had no capacity in ap-south-1) |
+| EC2 t4g.micro, 24×7 | ≈ $6.10 | $0.0084/h. Standard CPU credits, so no burst surcharge. (t4g.small would be ≈ $12.26) |
 | Public IPv4 (the Elastic IP) | ≈ $3.65 | $0.005/h while attached. Every public IPv4 costs this, Elastic or not |
 | EBS gp3 8 GB | ≈ $0.70 | |
+| KMS customer-managed key | ≈ $1.00 | The Cognito email-code sender's key (`alias/secret-fredrick-cognito-sender`), plus $0.03 per 10k requests |
 | CloudFront | $0 | Always free: 1 TB out + 10 M requests a month. EC2 → CloudFront transfer is free |
 | S3 artifacts | < $0.01 | A few MB per release, expired after 30 days |
 | DynamoDB PITR | ≈ $0 | $0.20 per GB-month of table size; the table is a few KB |
 | CloudWatch: 4 alarms, logs | $0 | 10 alarms and 5 GB of logs are always free |
 | SNS email, SSM Run Command, SSM parameter | $0 | |
 | Lambda, HTTP API, DynamoDB requests, Cognito Essentials (≤ 10k MAU) | ≈ $0 | At demo traffic |
-| **Total** | **≈ $16.60 / month** (≈ ₹1,400), ≈ $0.55 a day | Almost all of it is the instance and its IPv4 address |
+| **Total** | **≈ $11.45 / month** (≈ ₹975), ≈ $0.38 a day | Almost all of it is the instance and its IPv4 address |
 
 To stop paying for hosting between demos, tear down the web stack (below) and redeploy it later. That
 takes about 10 minutes, and you get a new CloudFront URL unless you use a custom domain.
