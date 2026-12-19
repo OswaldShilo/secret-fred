@@ -12,7 +12,8 @@ export function getStaticPaths() {
 <script>
   import { CITIES, codeFrom } from '@secret-fredrick/shared';
   import { api, ApiError, type CodePreview } from '../../lib/api';
-  import { currentUser, goSignIn } from '../../lib/auth';
+  import { currentUser } from '../../lib/auth';
+  import { emailStepHTML, mountEmailStep } from '../../lib/emailStep';
   import { fred3, fredrick } from '../../lib/fredrick';
   import { ICON, esc, hydrate3D, sparkle, toast } from '../../lib/ui';
 
@@ -39,8 +40,8 @@ export function getStaticPaths() {
     <form id="joinForm" style="display:flex;flex-direction:column;gap:12px" autocomplete="off">
       <div class="field"><label for="jName">Your name</label><input class="input" id="jName" required maxlength="30" placeholder="e.g. Neha"></div>
       <div class="field"><label for="jCity">City</label><select class="select" id="jCity">${CITIES.map((c) => `<option>${c}</option>`).join('')}</select></div>
-      <p class="muted" style="font-size:13px">${signedIn ? `You're signed in as ${esc(currentUser()!.email)}.` : "We'll email you a one-time code (Amazon Cognito). No password needed."}</p>
-      <button class="btn btn-red btn-block" type="submit">${signedIn ? 'Join' : 'Join with email code'}</button>
+      ${signedIn ? `<p class="muted" style="font-size:13px">You're signed in as ${esc(currentUser()!.email)}.</p>` : ''}
+      <button class="btn btn-red btn-block" type="submit">${signedIn ? 'Join' : 'Continue'}</button>
     </form>
   </div>`;
   }
@@ -110,8 +111,11 @@ export function getStaticPaths() {
         return;
       }
       if (!currentUser()) {
+        // email and code come last, right here: no sign-in wall
         sessionStorage.setItem(PENDING, JSON.stringify({ code, name, city }));
-        goSignIn();
+        const f = document.getElementById('joinForm')!;
+        f.outerHTML = `<div class="wiz-body"><h2 class="wiz-q" style="text-align:center">Last step: confirm your email</h2>${emailStepHTML(`We'll email a one-time code. Then you're in ${g.name}.`)}</div>`;
+        mountEmailStep(() => join(g, name, city));
         return;
       }
       (e.submitter as HTMLButtonElement | null)?.setAttribute('disabled', '');

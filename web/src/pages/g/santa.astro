@@ -56,13 +56,13 @@ import { loadingView } from '../../lib/views';
     );
   }
 
-  function revealed(s: MySlip) {
+  function revealed(s: MySlip, first = false) {
     const r = s.receiver!;
     show(
       'screen pine',
       'position:relative',
       `${snow(460, 760, 18)}
-      <div class="center" style="position:relative">${fred3('Dance', 150, 'wave', 'reveal')}</div>
+      <div class="center" style="position:relative">${fred3(first ? 'Celebrate' : 'Idle', 150, 'wave', 'reveal')}</div>
       <div class="reveal-card" style="position:relative">
         <p style="font-weight:700;letter-spacing:.08em;font-size:15px">YOU'RE SECRET SANTA FOR</p>
         <p class="name">${esc(r.name)}</p>
@@ -99,7 +99,7 @@ import { loadingView } from '../../lib/views';
           return;
         }
         resealed = false;
-        revealed(s);
+        revealed(s, true); // Celebrate on the first reveal, never Dance
         confetti();
       } catch (err) {
         t.classList.remove('open');

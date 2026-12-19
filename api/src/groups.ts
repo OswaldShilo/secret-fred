@@ -39,7 +39,9 @@ async function createGroup(event: Event) {
   const name = str(b.name, 'Group name', LIMITS.groupName);
   const budgetInr = int(b.budgetInr, 'Budget', 100, 1_000_000);
   const exchangeDate = str(b.exchangeDate, 'Exchange date', 20);
-  const expected = int(b.expected, 'Group size', LIMITS.minMembers, LIMITS.maxMembers);
+  const expected = b.expected === undefined ? 8 : int(b.expected, 'Group size', LIMITS.minMembers, LIMITS.maxMembers);
+  if (b.includeMe !== undefined && typeof b.includeMe !== 'boolean') throw badRequest('includeMe must be true or false');
+  const includeMe = b.includeMe !== false;
   const organizerName = str(b.organizerName, 'Your name', LIMITS.personName);
   const organizerCity = city(b.city);
   const gid = randomUUID();
@@ -72,7 +74,7 @@ async function createGroup(event: Event) {
           'attribute_not_exists(PK)',
         ),
         tx.put(meta),
-        tx.put(memberItem(gid, sub, organizerName, organizerCity, now)),
+        tx.put(memberItem(gid, sub, organizerName, organizerCity, now, includeMe ? {} : { inDraw: false })),
         tx.put({ ...K.userGroup(sub, gid), gid, role: 'organizer', name }),
       ]);
       console.log(JSON.stringify({ event: 'create', gid }));
@@ -163,15 +165,16 @@ async function lobby(event: Event) {
     group: publicGroup(gid, meta),
     isOrganizer,
     // Rule 2: wishlist and address only to their owner (here) and their Santa (/me/slip).
-    me: { sub, name: me.name, city: me.city, wishlist: me.wishlist ?? [], address: me.address ?? '', slipStatus: me.slipStatus ?? null },
+    me: { sub, name: me.name, city: me.city, wishlist: me.wishlist ?? [], address: me.address ?? '', slipStatus: me.slipStatus ?? null, inDraw: me.inDraw !== false },
     members: members.map((m) => ({
       sub: m.sub,
       name: m.name,
       city: m.city,
       joinedAt: m.joinedAt,
       ready: !!(m.wishlist?.length && m.address),
-      slipStatus: meta.drawn ? (m.slipStatus ?? 'sealed') : null,
+      slipStatus: meta.drawn && m.inDraw !== false ? (m.slipStatus ?? 'sealed') : null,
       isOrganizer: m.sub === meta.organizerSub,
+      inDraw: m.inDraw !== false,
     })),
     feed: feed.map((f) => ({ sub: f.sub, name: f.name, city: f.city, at: f.at })),
     ...(isOrganizer ? { exclusions: excl.map((e) => ({ a: e.a, b: e.b })) } : {}),

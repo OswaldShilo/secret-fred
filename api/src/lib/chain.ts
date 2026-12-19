@@ -37,7 +37,8 @@ export async function loadState(gid: string): Promise<GroupState> {
   for (const s of slipItems) pairs[s.giverSub] = s.receiverSub;
   return {
     members,
-    ids: members.map((m) => m.sub),
+    // only people taking part are drawn (an organizer can run the group without playing)
+    ids: members.filter((m) => m.inDraw !== false).map((m) => m.sub),
     exclusions: excl.map((e) => [e.a, e.b] as Exclusion),
     slips,
     pairs,

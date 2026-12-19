@@ -63,11 +63,12 @@ export interface LobbyMember {
   ready: boolean;
   slipStatus: 'sealed' | 'opened' | 'updated' | null;
   isOrganizer: boolean;
+  inDraw: boolean;
 }
 export interface Lobby {
   group: GroupInfo;
   isOrganizer: boolean;
-  me: { sub: string; name: string; city: string; wishlist: string[]; address: string; slipStatus: string | null };
+  me: { sub: string; name: string; city: string; wishlist: string[]; address: string; slipStatus: string | null; inDraw: boolean };
   members: LobbyMember[];
   feed: { sub: string; name: string; city: string; at: number }[];
   exclusions?: { a: string; b: string }[];
@@ -93,7 +94,7 @@ export type DrawResponse =
       };
     };
 export interface MySlip {
-  status: 'waiting' | 'ready';
+  status: 'waiting' | 'ready' | 'organizer';
   updated?: boolean;
   receiver?: { sub: string; name: string; city: string; wishlist: string[]; address: string };
   budgetInr?: number;

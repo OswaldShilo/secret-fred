@@ -58,9 +58,9 @@ async function deleteMember(event: Event) {
   const meta = await requireOrganizer(gid, sub);
   if (target === meta.organizerSub) throw badRequest("The organizer can't leave their own group.");
   const st = await loadState(gid);
-  if (!st.ids.includes(target)) throw notFound('No such member');
+  if (!st.members.some((m) => m.sub === target)) throw notFound('No such member');
   const v = meta.drawVersion;
-  const count = st.ids.length - 1;
+  const count = st.members.length - 1;
   const base: TxItem[] = [
     tx.del(K.member(gid, target)),
     tx.del(K.userGroup(target, gid)),

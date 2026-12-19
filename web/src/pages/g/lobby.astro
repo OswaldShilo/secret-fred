@@ -54,7 +54,7 @@ import { loadingView } from '../../lib/views';
       );
     root.innerHTML = `<div class="lobby-page">
     <div class="main-head"><div style="display:flex;flex-direction:column;gap:6px"><h1 style="font-size:44px">${esc(G.name)}</h1><p class="muted" id="headLine">${headHTML()}</p></div>
-      <a class="btn btn-red" href="/g/dashboard?gid=${encodeURIComponent(gid)}">Continue to dashboard ${ICON.arrow}</a></div>
+      <div class="btn-row" style="width:auto;flex-wrap:nowrap"><a class="btn btn-ghost" href="/g/manage?gid=${encodeURIComponent(gid)}">Manage group</a><a class="btn btn-red" href="/g/home?gid=${encodeURIComponent(gid)}">Continue ${ICON.arrow}</a></div></div>
     <div class="lobby-grid">
       <section class="card panel qr-card" aria-labelledby="qrh">
         <h2 id="qrh" style="font-size:30px">Invite your group</h2>

@@ -112,4 +112,11 @@ export function hydrate3D() {
   else w.__sf3dPending = true;
 }
 
+/** Switch the clip on a 3D Fredrick slot (crossfades; one-shot clips settle into Idle). */
+export function play3D(key: string, clip: string) {
+  const el = document.querySelector<HTMLElement>(`.fred3d[data-key="${key}"]`);
+  if (el) el.dataset.anim = clip;
+  (window as unknown as { SF3D?: { play(k: string, c: string): void } }).SF3D?.play(key, clip);
+}
+
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, RM ? 0 : ms));

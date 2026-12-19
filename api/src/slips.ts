@@ -9,6 +9,7 @@ async function mySlip(event: Event) {
   const sub = callerSub(event);
   const gid = param(event, 'gid');
   const { meta, me } = await requireMember(gid, sub);
+  if (me.inDraw === false) return json(200, { status: 'organizer' });
   if (!meta.drawn) return json(200, { status: 'waiting' });
   const slip = await get<SlipItem>(K.slip(gid, sub));
   if (!slip) return json(200, { status: 'waiting' });

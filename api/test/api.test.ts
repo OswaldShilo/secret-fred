@@ -194,6 +194,30 @@ describe('access rules', () => {
   });
 });
 
+describe('organizer outside the draw', () => {
+  it('includeMe=false: the organizer manages the group but gets no slip and is never drawn', async () => {
+    const c = await call('POST /groups', {
+      sub: ORG,
+      body: { name: 'Office', budgetInr: 500, exchangeDate: 'Dec 24', organizerName: 'Priya', city: 'Pune', includeMe: false },
+    });
+    expect(c.status).toBe(201);
+    const gid = c.body.gid;
+    for (const [sub, name, city] of FRIENDS.slice(0, 3))
+      expect((await call('POST /groups/{gid}/join', { sub, params: { gid }, body: { name, city } })).status).toBe(201);
+    const d = await call('POST /groups/{gid}/draw', { sub: ORG, params: { gid } });
+    expect(d.body.ok).toBe(true);
+    expect(d.body.slips).toBe(3);
+    const pairs = storedPairs(gid);
+    assertDerangement(pairs, FRIENDS.slice(0, 3).map((f) => f[0]));
+    expect(Object.values(pairs)).not.toContain(ORG);
+    expect((await call('GET /groups/{gid}/me/slip', { sub: ORG, params: { gid } })).body.status).toBe('organizer');
+    const l = await call('GET /groups/{gid}/lobby', { sub: ORG, params: { gid } });
+    expect(l.body.isOrganizer).toBe(true);
+    expect(l.body.me.inDraw).toBe(false);
+    expect(l.body.members.find((m: any) => m.sub === ORG).slipStatus).toBeNull();
+  });
+});
+
 describe('draw, dropout and late join', () => {
   it('the impossible setup explains who is stuck, by name', async () => {
     const { gid } = await setupGroup();

@@ -34,6 +34,8 @@ export interface Member {
   wishlist: string[];
   address: string;
   slipStatus?: SlipStatus;
+  /** false when the organizer runs the group without taking part in the draw */
+  inDraw?: boolean;
 }
 
 export interface Slip {

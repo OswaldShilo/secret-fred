@@ -1,12 +1,12 @@
 ---
 // Sign in: email -> one-time code (Amazon Cognito EMAIL_OTP via SES) -> back to ?next=.
 import Base from '../layouts/Base.astro';
-import FredrickSvg from '../components/FredrickSvg.astro';
+import Fredrick3D from '../components/Fredrick3D.astro';
 ---
-<Base title="Sign in · Secret Fredrick">
-  <div class="app-col"><div class="screen" style="justify-content:center">
+<Base title="Sign in · Secret Fredrick" three>
+  <div class="bare-page"><div class="bare">
     <div class="center">
-      <FredrickSvg pose="shh" size={150} />
+      <Fredrick3D anim="Shh" size={170} fallback="shh" id="signin" />
       <h1 id="title">Sign in</h1>
       <p class="muted" id="lead">We'll email you a one-time code. No password to remember.</p>
     </div>
@@ -39,7 +39,7 @@ import FredrickSvg from '../components/FredrickSvg.astro';
     </form>
 
     <p class="muted" style="text-align:center;font-size:13px" id="msg" aria-live="polite"></p>
-    <button class="link-btn" type="button" id="togglePw" style="align-self:center">Demo account? Use a password instead</button>
+    <button class="link-btn" type="button" id="togglePw" style="align-self:center" hidden>Demo account? Use a password instead</button>
   </div></div>
 </Base>
 <script>
@@ -118,6 +118,8 @@ import FredrickSvg from '../components/FredrickSvg.astro';
     sessionStorage.removeItem('sf-signin-flow');
     show('email');
   });
+  // The password fallback is for demo accounts only: shown at /signin?demo=1
+  if (new URLSearchParams(location.search).get('demo') === '1') $('togglePw').hidden = false;
   $('togglePw').addEventListener('click', () => show(forms.pw.hidden ? 'pw' : pendingFlow() ? 'code' : 'email'));
 
   if (pendingFlow()) show('code');

@@ -1,9 +1,11 @@
 ---
-// 3D Fredrick (three.js r160 + Fredrick.glb), lazy-loaded; the SVG Fredrick shows until the model is ready.
-// The page's Base layout must be given `three` so the import map is in <head>.
+// 3D Fredrick v2 island (three.js r160 + Fredrick-v2.glb, gold glasses). Hydrates when visible
+// (IntersectionObserver in /fredrick/fred3d.js); the SVG Fredrick shows until then, and stays for
+// reduced motion, no WebGL or a load error. Use one per screen. The Base layout needs `three`.
 import { fred3, type Pose } from '../lib/fredrick';
-interface Props { anim?: 'Wave' | 'Shh' | 'Dance' | 'Idle'; size?: number; fallback?: Pose; id?: string; cls?: string }
-const { anim = 'Wave', size = 200, fallback = 'wave', id, cls } = Astro.props;
+export type Clip = 'Idle' | 'Wave' | 'Shh' | 'Walk' | 'WalkIn' | 'Peek' | 'Celebrate' | 'Think' | 'Dance';
+interface Props { anim?: Clip; size?: number; fallback?: Pose; id?: string; cls?: string; frame?: number }
+const { anim = 'Wave', size = 200, fallback = 'wave', id, cls, frame } = Astro.props;
 ---
-<Fragment set:html={fred3(anim, size, fallback, id, cls)} />
+<Fragment set:html={fred3(anim, size, fallback, id, cls, frame)} />
 <script is:inline type="module" src="/fredrick/fred3d.js"></script>
