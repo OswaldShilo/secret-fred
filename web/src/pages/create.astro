@@ -1,35 +1,47 @@
 ---
-// Start a group: a 5-step wizard, one question per screen, no sign-in wall.
-// The email and one-time code come LAST (step 5); signed-in people skip it.
-// The draft lives in sessionStorage until the group is created.
+// Start a group (onboarding): a full-width, two-column web wizard. Left: the steps, with a labelled progress
+// rail. Right: a live preview of the invite and Fredrick (Wave → Think on the budget → Celebrate on finish).
+// Steps: name, how many people (expected size), budget, date, you. Signed-out people get one more step,
+// their email + one-time code (no sign-in wall). The draft lives in sessionStorage until the group exists.
+// Finish → /g/manage?gid=…&share=1 with the "Share your invite" panel open.
 import Base from '../layouts/Base.astro';
 import { fred3 } from '../lib/fredrick';
+import { snow } from '../lib/ui';
 ---
 <Base title="Start a group · Secret Fredrick" three>
-  <div class="app-col wizard"><div class="screen">
-    <div class="wiz-progress" aria-live="polite">
-      <span id="wizStep">Step 1 of 5</span>
-      <span class="wiz-bar" aria-hidden="true"><span id="wizFill"></span></span>
-    </div>
-    <div class="wiz-fred"><Fragment set:html={fred3('Walk', 300, 'wave', 'wizard', 'wiz-fred-slot', 1.1)} /></div>
-    <div id="wizForm" class="wiz-body"></div>
-    <div class="wiz-nav">
-      <button class="btn btn-ghost" type="button" id="wizBack">Back</button>
-      <button class="btn btn-red" type="button" id="wizNext">Continue</button>
-    </div>
-  </div></div>
+  <div class="wiz-page">
+    <section class="card wiz-main" aria-labelledby="wizStep">
+      <ol class="wiz-rail" id="wizRail" aria-label="Steps"></ol>
+      <p class="wiz-count" id="wizStep" aria-live="polite">Step 1 of 5</p>
+      <div id="wizForm" class="wiz-body"></div>
+      <div class="wiz-nav">
+        <button class="btn btn-ghost" type="button" id="wizBack">Back</button>
+        <button class="btn btn-red" type="button" id="wizNext">Continue</button>
+      </div>
+    </section>
+    <aside class="preview" aria-label="Invite preview">
+      <Fragment set:html={snow(500, 760, 18)} />
+      <span class="preview-label">Your invite</span>
+      <Fragment set:html={fred3('Wave', 220, 'wave', 'wizard')} />
+      <div class="preview-card" id="preview"></div>
+    </aside>
+  </div>
 </Base>
 <script>
   import { CITIES, LIMITS } from '@secret-fredrick/shared';
   import { api, ApiError } from '../lib/api';
   import { currentUser } from '../lib/auth';
   import { emailStepHTML, mountEmailStep } from '../lib/emailStep';
-  import { ICON, esc, hydrate3D, play3D, toast } from '../lib/ui';
+  import { getProfile, rememberName } from '../lib/groups';
+  import { ICON, RM, esc, hydrate3D, play3D, toast } from '../lib/ui';
 
   const KEY = 'sf-create-draft';
+  const MIN = LIMITS.minMembers; // 3
+  const MAX = 50;
   interface Draft {
     step: number;
     name: string;
+    size: number;
     budget: string; // '500' | '800' | '1000' | '2000' | 'other'
     budgetOther: string;
     date: string; // 'Thu 24 Dec' | 'Fri 25 Dec' | 'Thu 31 Dec' | 'other'
@@ -38,13 +50,26 @@ import { fred3 } from '../lib/fredrick';
     city: string;
     includeMe: boolean;
   }
-  const blank: Draft = { step: 1, name: 'Secret Santa 2026', budget: '800', budgetOther: '', date: 'Fri 25 Dec', dateOther: '', me: '', city: CITIES[0], includeMe: true };
+  const profile = getProfile();
+  const blank: Draft = {
+    step: 1,
+    name: 'Secret Santa 2026',
+    size: 8,
+    budget: '800',
+    budgetOther: '',
+    date: 'Fri 25 Dec',
+    dateOther: '',
+    me: profile.name,
+    city: profile.city || CITIES[0],
+    includeMe: true,
+  };
   let d: Draft;
   try {
     d = { ...blank, ...JSON.parse(sessionStorage.getItem(KEY) || '{}') };
   } catch {
     d = { ...blank };
   }
+  if (!d.me && profile.name) d.me = profile.name; // signed in since the draft started
   const save = () => {
     try {
       sessionStorage.setItem(KEY, JSON.stringify(d));
@@ -53,13 +78,16 @@ import { fred3 } from '../lib/fredrick';
     }
   };
   const signedIn = () => !!currentUser();
-  const total = () => (signedIn() ? 4 : 5);
-  const CLIP: Record<number, string> = { 1: 'Walk', 2: 'Think', 3: 'Peek', 4: 'Wave', 5: 'Shh' };
+  const LABELS = ['Name', 'People', 'Budget', 'Date', 'You', 'Email'];
+  const total = () => (signedIn() ? 5 : 6);
+  const CLIP: Record<number, string> = { 1: 'Wave', 2: 'Peek', 3: 'Think', 4: 'Idle', 5: 'Wave', 6: 'Shh' };
   const BUDGETS = [['500', '₹500'], ['800', '₹800'], ['1000', '₹1,000'], ['2000', '₹2,000'], ['other', 'Other']];
   const DATES = ['Thu 24 Dec', 'Fri 25 Dec', 'Thu 31 Dec', 'other'];
+  const SIZES = [5, 8, 10, 15, 20];
 
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-  const form = $<HTMLDivElement>('wizForm'); // a div: step 5 holds its own email/code forms, and forms can't nest
+  const form = $<HTMLDivElement>('wizForm'); // a div: the email step holds its own forms, and forms can't nest
+  const clamp = (n: number) => Math.min(MAX, Math.max(MIN, Math.round(n) || MIN));
 
   const chips = (name: string, opts: string[][], value: string) =>
     `<div class="chip-pick" role="radiogroup">${opts
@@ -70,23 +98,47 @@ import { fred3 } from '../lib/fredrick';
     if (n === 1)
       return `<h1 class="wiz-q">What's your group called?</h1>
         <div class="field"><label class="sr-only" for="wName">Group name</label><input class="input" id="wName" maxlength="${LIMITS.groupName}" value="${esc(d.name)}"></div>
-        <p class="muted wiz-note">Friends see this when they open your invite.</p>`;
+        <p class="muted wiz-note">Friends see this when they open your invite. College, School, Office… make one for each.</p>`;
     if (n === 2)
+      return `<h1 class="wiz-q">How many people?</h1>
+        <div class="stepper" role="group" aria-label="Group size">
+          <button type="button" data-step="-1" aria-label="One fewer" ${d.size <= MIN ? 'disabled' : ''}>−</button>
+          <input id="wSize" type="number" inputmode="numeric" min="${MIN}" max="${MAX}" value="${d.size}" aria-label="Number of people">
+          <button type="button" data-step="1" aria-label="One more" ${d.size >= MAX ? 'disabled' : ''}>+</button>
+        </div>
+        ${chips('size', SIZES.map((s) => [String(s), String(s)]), String(d.size))}
+        <p class="muted wiz-note">Counting you. It sets the seats in your lobby and "1 of ${d.size} joined"; more can still join. Between ${MIN} and ${MAX}.</p>`;
+    if (n === 3)
       return `<h1 class="wiz-q">How much should each gift cost?</h1>
         ${chips('budget', BUDGETS, d.budget)}
         <div class="field" id="budgetOtherF" ${d.budget === 'other' ? '' : 'hidden'}><label for="wBudget">Budget in ₹</label><input class="input" id="wBudget" type="number" inputmode="numeric" min="100" step="50" value="${esc(d.budgetOther)}" placeholder="1500"></div>`;
-    if (n === 3)
+    if (n === 4)
       return `<h1 class="wiz-q">When do you swap gifts?</h1>
         ${chips('date', DATES.map((x) => [x, x === 'other' ? 'Other' : x]), d.date)}
         <div class="field" id="dateOtherF" ${d.date === 'other' ? '' : 'hidden'}><label for="wDate">Date</label><input class="input" id="wDate" maxlength="20" value="${esc(d.dateOther)}" placeholder="Sat 2 Jan"></div>`;
-    if (n === 4)
-      return `<h1 class="wiz-q">And who's organising?</h1>
+    if (n === 5)
+      return `<h1 class="wiz-q">And you're organising it?</h1>
         <div class="wiz-fields">
-          <div class="field"><label for="wMe">Your name</label><input class="input" id="wMe" maxlength="${LIMITS.personName}" value="${esc(d.me)}" placeholder="e.g. Priya" autocomplete="given-name"></div>
-          <div class="field"><label for="wCity">Your city</label><select class="select" id="wCity">${CITIES.map((c) => `<option ${c === d.city ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+          <div class="form-grid">
+            <div class="field"><label for="wMe">Your name</label><input class="input" id="wMe" maxlength="${LIMITS.personName}" value="${esc(d.me)}" placeholder="e.g. Priya" autocomplete="given-name"></div>
+            <div class="field"><label for="wCity">Your city</label><select class="select" id="wCity">${CITIES.map((c) => `<option ${c === d.city ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+          </div>
           <label class="toggle-row"><span>Include me in the draw</span><input type="checkbox" role="switch" id="wInclude" ${d.includeMe ? 'checked' : ''}><span class="switch" aria-hidden="true"></span></label>
         </div>`;
     return `<h1 class="wiz-q">Last step: where should we send your code?</h1>${emailStepHTML("We'll email a one-time code to confirm it's you. No password.")}`;
+  }
+
+  const budgetValue = () => (d.budget === 'other' ? Math.round(+d.budgetOther) || 0 : +d.budget);
+  const dateValue = () => (d.date === 'other' ? d.dateOther : d.date);
+
+  /** The right-hand invite preview, live as you type. */
+  function paintPreview() {
+    const me = d.me.trim() || 'You';
+    const filled = d.includeMe ? 1 : 0;
+    $('preview').innerHTML = `<span class="kicker">${esc(me)} invited you to</span>
+      <h3>${esc(d.name.trim() || 'Your group')}</h3>
+      <div class="preview-chips"><span class="chip">${filled} of ${d.size} joined</span><span class="chip">Budget ₹${budgetValue() ? budgetValue().toLocaleString('en-IN') : '—'}</span><span class="chip">${esc(dateValue() || '—')}</span></div>
+      <div class="seats" aria-label="${d.size} seats">${Array.from({ length: d.size }, (_, i) => `<i class="${i < filled ? 'on' : ''}"></i>`).join('')}</div>`;
   }
 
   /** Read the current screen into the draft; returns an error message, or '' when it's fine. */
@@ -96,14 +148,18 @@ import { fred3 } from '../lib/fredrick';
       d.name = v('wName');
       if (!d.name) return 'Give your group a name.';
     } else if (n === 2) {
+      const raw = +v('wSize');
+      if (!(raw >= MIN && raw <= MAX)) return `Pick between ${MIN} and ${MAX} people.`;
+      d.size = clamp(raw);
+    } else if (n === 3) {
       d.budget = (form.querySelector('input[name=budget]:checked') as HTMLInputElement)?.value ?? '800';
       d.budgetOther = v('wBudget');
       if (d.budget === 'other' && !(+d.budgetOther >= 100)) return 'Enter a budget of at least ₹100.';
-    } else if (n === 3) {
+    } else if (n === 4) {
       d.date = (form.querySelector('input[name=date]:checked') as HTMLInputElement)?.value ?? 'Fri 25 Dec';
       d.dateOther = v('wDate');
       if (d.date === 'other' && !d.dateOther) return 'Enter the date you swap gifts.';
-    } else if (n === 4) {
+    } else if (n === 5) {
       d.me = v('wMe');
       d.city = v('wCity');
       d.includeMe = $<HTMLInputElement>('wInclude').checked;
@@ -114,16 +170,20 @@ import { fred3 } from '../lib/fredrick';
   }
 
   function render() {
-    const n = Math.min(d.step, total());
+    const N = total();
+    const n = Math.min(d.step, N);
     d.step = n;
-    $('wizStep').textContent = `Step ${n} of ${total()}`;
-    $('wizFill').style.width = `${(n / total()) * 100}%`;
+    $('wizRail').innerHTML = LABELS.slice(0, N)
+      .map((l, i) => `<li class="${i + 1 < n ? 'done' : ''}" ${i + 1 === n ? 'aria-current="step"' : ''}><span>${l}</span></li>`)
+      .join('');
+    $('wizStep').textContent = `Step ${n} of ${N}`;
     form.innerHTML = stepHTML(n);
     $('wizBack').style.visibility = n === 1 ? 'hidden' : 'visible';
-    $('wizNext').hidden = n === 5;
-    $('wizNext').textContent = n === total() ? 'Create group' : 'Continue';
+    $('wizNext').hidden = n === 6;
+    $('wizNext').textContent = n === N ? 'Create group' : 'Continue';
     play3D('wizard', CLIP[n]);
-    if (n === 5) mountEmailStep(createGroup);
+    paintPreview();
+    if (n === 6) mountEmailStep(createGroup);
     form.querySelector<HTMLElement>('input:not([type=radio]):not([type=checkbox])')?.focus({ preventScroll: true });
   }
 
@@ -136,15 +196,19 @@ import { fred3 } from '../lib/fredrick';
     try {
       const { gid } = await api<{ gid: string; code: string }>('POST', '/groups', {
         name: d.name,
-        budgetInr: d.budget === 'other' ? Math.round(+d.budgetOther) : +d.budget,
-        exchangeDate: d.date === 'other' ? d.dateOther : d.date,
+        expected: d.size,
+        budgetInr: budgetValue(),
+        exchangeDate: dateValue(),
         organizerName: d.me,
         city: d.city,
         includeMe: d.includeMe,
       });
+      rememberName(d.me, d.city);
       sessionStorage.removeItem(KEY);
-      sessionStorage.setItem('sf-toast', `${esc(d.name)} is ready. Show the QR or share the link.`);
-      location.href = '/g/lobby?gid=' + encodeURIComponent(gid);
+      sessionStorage.setItem('sf-toast', `${esc(d.name)} is ready. Share the invite to fill the seats.`);
+      play3D('wizard', 'Celebrate');
+      if (!RM) await new Promise((r) => setTimeout(r, 1100));
+      location.href = `/g/manage?gid=${encodeURIComponent(gid)}&share=1`;
     } catch (e) {
       toast(esc((e as ApiError).message), ICON.info);
       creating = false;
@@ -152,20 +216,48 @@ import { fred3 } from '../lib/fredrick';
     }
   }
 
+  const setSize = (n: number) => {
+    d.size = clamp(n);
+    const input = $<HTMLInputElement>('wSize');
+    input.value = String(d.size);
+    form.querySelectorAll<HTMLInputElement>('input[name=size]').forEach((r) => (r.checked = +r.value === d.size));
+    form.querySelector<HTMLButtonElement>('[data-step="-1"]')!.disabled = d.size <= MIN;
+    form.querySelector<HTMLButtonElement>('[data-step="1"]')!.disabled = d.size >= MAX;
+    save();
+    paintPreview();
+  };
+  form.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-step]');
+    if (b) setSize(d.size + +b.dataset.step!);
+  });
   form.addEventListener('change', (e) => {
     const t = e.target as HTMLInputElement;
     if (t.name === 'budget') $('budgetOtherF').hidden = t.value !== 'other';
     if (t.name === 'date') $('dateOtherF').hidden = t.value !== 'other';
+    if (t.name === 'size') setSize(+t.value);
+    if (t.id === 'wSize') setSize(+t.value);
+    if (d.step >= 3 && d.step <= 5) collect(d.step);
+    paintPreview();
+  });
+  form.addEventListener('input', (e) => {
+    const t = e.target as HTMLInputElement;
+    if (t.id === 'wName') d.name = t.value;
+    else if (t.id === 'wMe') d.me = t.value;
+    else if (t.id === 'wBudget') d.budgetOther = t.value;
+    else if (t.id === 'wDate') d.dateOther = t.value;
+    else if (t.id === 'wSize' && +t.value >= MIN && +t.value <= MAX) d.size = Math.round(+t.value);
+    else return;
+    paintPreview();
   });
   form.addEventListener('keydown', (e) => {
-    // Enter moves on (steps 1-4); step 5's forms handle their own Enter
-    if (e.key === 'Enter' && d.step < 5 && (e.target as HTMLElement).tagName === 'INPUT') {
+    // Enter moves on (steps 1-5); the email step's forms handle their own Enter
+    if (e.key === 'Enter' && d.step < 6 && (e.target as HTMLElement).tagName === 'INPUT') {
       e.preventDefault();
       $('wizNext').click();
     }
   });
   $('wizNext').addEventListener('click', () => {
-    if (d.step >= 5) return;
+    if (d.step >= 6) return;
     const err = collect(d.step);
     if (err) {
       toast(err, ICON.info);
