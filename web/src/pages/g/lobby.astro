@@ -7,7 +7,7 @@ import { loadingView } from '../../lib/views';
   <div id="root"><Fragment set:html={loadingView()} /></div>
 </Base>
 <script>
-  import { api, ApiError, gidFromUrl, type Lobby } from '../../lib/api';
+  import { api, ApiError, gidFromUrl, siteOrigin, type Lobby } from '../../lib/api';
   import { requireAuth } from '../../lib/auth';
   import { fred3 } from '../../lib/fredrick';
   import { qrSVG } from '../../lib/qr';
@@ -18,7 +18,7 @@ import { loadingView } from '../../lib/views';
   const gid = gidFromUrl();
   let L: Lobby;
   const known = new Set<string>();
-  const joinLink = () => `${location.origin}/join/${L.group.code}`;
+  const joinLink = () => `${siteOrigin()}/join/${L.group.code}`;
 
   function slotsHTML(fresh: Set<string>) {
     const G = L.group,

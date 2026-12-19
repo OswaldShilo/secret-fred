@@ -1,0 +1,60 @@
+# On push to main: test -> deploy-api -> deploy-web. AWS access is a short-lived OIDC session for the
+# role in infra/github-oidc.yaml; there are no AWS keys in GitHub.
+# Setup (once): deploy infra/github-oidc.yaml, then set repository variables
+#   AWS_DEPLOY_ROLE_ARN  (DeployRoleArn output)
+#   CFN_EXEC_ROLE_ARN    (CfnExecRoleArn output)
+# See docs/DEPLOYMENT.md, "CI".
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+
+  deploy:
+    needs: test
+    if: ${{ vars.AWS_DEPLOY_ROLE_ARN != '' }}
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      id-token: write # OIDC token for AWS
+      contents: read
+    env:
+      AWS_REGION: ap-south-1
+      CFN_ROLE_ARN: ${{ vars.CFN_EXEC_ROLE_ARN }}
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: secret-fredrick-${{ github.run_id }}
+          aws-region: ap-south-1
+      - uses: aws-actions/setup-sam@v2
+        with: { use-installer: true }
+      - name: deploy-api
+        run: bash scripts/deploy-api.sh
+      - name: deploy-web
+        run: bash scripts/deploy-web.sh

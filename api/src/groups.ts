@@ -285,7 +285,7 @@ async function myGroups(event: Event) {
   return json(200, { groups: items.map(({ gid, role, name }) => ({ gid, role, name })) });
 }
 
-/* ---------- demo tools (off unless DEMO_TOOLS=true) ---------- */
+/* ---------- demo tools (off unless DEMO_MODE=true) ---------- */
 const SAMPLE = [
   { name: 'Aditi', city: 'Pune', wishlist: ['Plant pot', 'Sketchbook'], address: '7 Baner Road, Pune' },
   { name: 'Rohan', city: 'Pune', wishlist: ['Board game', 'Coffee beans'], address: '7 Baner Road, Pune' },
@@ -297,7 +297,7 @@ const SAMPLE = [
 ];
 
 async function demoMember(event: Event) {
-  if (process.env.DEMO_TOOLS !== 'true') throw notFound('No such route');
+  if (process.env.DEMO_MODE !== 'true') throw notFound('No such route');
   const sub = callerSub(event);
   const gid = param(event, 'gid');
   await requireOrganizer(gid, sub);

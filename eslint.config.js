@@ -12,4 +12,6 @@ export default tseslint.config(
     },
   },
   { files: ['**/test/**/*.ts'], rules: { '@typescript-eslint/no-explicit-any': 'off' } },
+  // Node scripts (deploy helpers)
+  { files: ['scripts/**/*.mjs'], languageOptions: { globals: { process: 'readonly', console: 'readonly', URL: 'readonly' } } },
 );

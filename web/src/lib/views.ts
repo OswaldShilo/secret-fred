@@ -10,4 +10,5 @@ export const errorView = (msg: string) =>
 
 export const loadingView = () => `<div class="loading"><p>Fredrick is fetching your group…</p></div>`;
 
-export const demoTools = () => String(import.meta.env.PUBLIC_DEMO_TOOLS || '') === 'true';
+// PUBLIC_DEMO_MODE; PUBLIC_DEMO_TOOLS is the old name, still read from older local .env files.
+export const demoTools = () => String(import.meta.env.PUBLIC_DEMO_MODE ?? import.meta.env.PUBLIC_DEMO_TOOLS ?? '') === 'true';

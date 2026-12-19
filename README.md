@@ -33,7 +33,7 @@ Browser ── Astro static site on EC2 + Nginx (3D Fredrick lazy-loaded)
 | `shared/` | Pure TypeScript used by both the API and the web app: `draw.ts` (`oneLoop`, `matchOrExplain`, `cyclesOf`, `runDraw`), `repair.ts` (`removeFromDraw`, `spliceLateJoiner`), `receipt.ts`, `types.ts`. |
 | `api/` | The three Lambda handlers (`groups.ts`, `draw.ts`, `slips.ts`) and `lib/` (`db.ts` key builders and DynamoDB helpers, `chain.ts` slip writes, `auth.ts`, `http.ts`). |
 | `infra/template.yaml` | SAM: user pool + client, HTTP API + JWT authorizer, 3 functions (esbuild), the table. |
-| `web/` | Astro (static) + vanilla TypeScript islands. `public/fredrick/Fredrick.glb`, `public/vendor/` (three.js r160, GLTFLoader, qrcode.js). |
+| `web/` | Astro (static) + vanilla TypeScript islands. `public/fredrick/Fredrick-v2.glb` (the other model files are in `reference/fredrick-assets/`), `public/vendor/` (three.js r160, GLTFLoader, qrcode.js). |
 | `deploy/` | `nginx.conf` and `deploy-ec2.sh`. |
 
 ## Setup

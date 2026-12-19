@@ -7,7 +7,7 @@ import { handler as draw } from '../src/draw';
 import { handler as slips } from '../src/slips';
 
 new FakeDb();
-process.env.DEMO_TOOLS = 'true';
+process.env.DEMO_MODE = 'true';
 const routes: [string, string, (e: any) => Promise<any>][] = [
   ['POST', '/groups', groups], ['GET', '/codes/{code}', groups], ['POST', '/groups/{gid}/join', groups],
   ['GET', '/groups/{gid}/lobby', groups], ['PATCH', '/groups/{gid}', groups], ['PUT', '/groups/{gid}/me/wishlist', groups],

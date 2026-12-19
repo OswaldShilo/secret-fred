@@ -9,3 +9,6 @@ package-lock.json
 .agents/
 skills-lock.json
 .shots/
+.deploy/
+# CloudFormation templates are hand-formatted (web.yaml embeds deploy/nginx.conf verbatim)
+infra/*.yaml

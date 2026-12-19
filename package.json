@@ -14,10 +14,12 @@
     "build": "npm run build -w web",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "deploy:api": "cd infra && sam build --build-in-source && sam deploy",
-    "deploy:api:first": "cd infra && sam build --build-in-source && sam deploy --guided",
-    "deploy:web": "bash deploy/deploy-ec2.sh",
-    "mock:api": "npm run mock -w api"
+    "deploy:api": "bash scripts/deploy-api.sh",
+    "deploy:web": "bash scripts/deploy-web.sh",
+    "mock:api": "npm run mock -w api",
+    "deploy:web-stack": "bash scripts/deploy-web-stack.sh",
+    "rollback:web": "bash scripts/rollback-web.sh",
+    "env:prod": "bash scripts/env-from-stacks.sh"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

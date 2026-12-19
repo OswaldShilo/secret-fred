@@ -1,0 +1,397 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Secret Fredrick web hosting (stack "secret-fredrick-web"): CloudFront (HTTPS) in front of one
+  EC2 t4g.micro running Nginx with the static Astro build. Only CloudFront can reach the instance
+  (port 80, CloudFront origin-facing prefix list); there is no SSH. Releases arrive as a tarball in
+  the private artifact bucket and are switched in by SSM Run Command (scripts/deploy-web.sh).
+
+Parameters:
+  ApiUrl:
+    Type: String
+    AllowedPattern: '^https://[a-z0-9.-]+$'
+    Description: The backend's ApiUrl output (no trailing slash). The CSP allows the browser to call it.
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: The account's default VPC (scripts/deploy-web-stack.sh finds it). The instance goes in its default subnet.
+  CloudFrontPrefixListId:
+    Type: String
+    AllowedPattern: '^pl-[a-z0-9]+$'
+    Description: ID of the managed prefix list com.amazonaws.global.cloudfront.origin-facing in this region.
+  AmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+  InstanceType:
+    Type: String
+    Default: t4g.micro
+    AllowedValues: [t4g.nano, t4g.micro, t4g.small]
+  ScriptHashes:
+    Type: String
+    Default: ''
+    AllowedPattern: '^[A-Za-z0-9+/= -]*$'
+    Description: >
+      Space-separated sha256-... hashes of the build's inline scripts (import map, reduced-motion
+      snippet ...), for the CSP. scripts/deploy-web.sh computes them from web/dist and updates this.
+  DomainName:
+    Type: String
+    Default: ''
+    Description: Optional custom domain, e.g. fredrick.example.com. Needs CertificateArn too.
+  CertificateArn:
+    Type: String
+    Default: ''
+    Description: ACM certificate for DomainName, issued in us-east-1 (CloudFront only reads certificates from there).
+
+Conditions:
+  HasDomain: !And [!Not [!Equals [!Ref DomainName, '']], !Not [!Equals [!Ref CertificateArn, '']]]
+  HasHashes: !Not [!Equals [!Ref ScriptHashes, '']]
+
+Resources:
+  # ---------- release artifacts ----------
+  ArtifactBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub secret-fredrick-web-artifacts-${AWS::AccountId}-${AWS::Region}
+      VersioningConfiguration: { Status: Enabled }
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-old-releases
+            Status: Enabled
+            ExpirationInDays: 30
+            NoncurrentVersionExpiration: { NoncurrentDays: 30 }
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+          - Id: clean-expired-delete-markers
+            Status: Enabled
+            ExpiredObjectDeleteMarker: true
+
+  ArtifactBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ArtifactBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource: [!GetAtt ArtifactBucket.Arn, !Sub '${ArtifactBucket.Arn}/*']
+            Condition: { Bool: { 'aws:SecureTransport': 'false' } }
+
+  # ---------- origin: one EC2 instance ----------
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: Secret Fredrick web origin - SSM Run Command + read release tarballs
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: read-release-artifacts
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub '${ArtifactBucket.Arn}/releases/*'
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref InstanceRole]
+
+  OriginSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Secret Fredrick origin - HTTP from CloudFront only, no SSH
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - Description: CloudFront origin-facing servers only
+          IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          SourcePrefixListId: !Ref CloudFrontPrefixListId
+      SecurityGroupEgress:
+        # HTTPS out only: dnf repos (S3), the SSM agent, S3 release downloads. DNS and NTP go to the
+        # VPC resolver / 169.254.169.123, which security groups don't filter.
+        - Description: HTTPS out (dnf, SSM, S3)
+          IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+
+  Instance:
+    Type: AWS::EC2::Instance
+    CreationPolicy:
+      ResourceSignal: { Count: 1, Timeout: PT15M }
+    Properties:
+      ImageId: !Ref AmiId
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref InstanceProfile
+      SecurityGroupIds: [!GetAtt OriginSecurityGroup.GroupId]
+      # "standard" credits: a CPU spike can't run up a surplus-credit bill (t4g defaults to unlimited).
+      CreditSpecification: { CPUCredits: standard }
+      # AL2023 AMIs require IMDSv2 already; there is no key pair and no port 22.
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: { VolumeType: gp3, VolumeSize: 8, Encrypted: true, DeleteOnTermination: true }
+      Tags:
+        - { Key: Name, Value: secret-fredrick-web }
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euxo pipefail
+          signal() { /opt/aws/bin/cfn-signal -e "$1" --stack ${AWS::StackName} --resource Instance --region ${AWS::Region} || true; }
+          trap 'signal 1' ERR
+          dnf install -y nginx aws-cfn-bootstrap
+          # Releases live in /var/www/secret-fredrick/releases/<UTC timestamp>; "current" is a symlink.
+          mkdir -p /var/www/secret-fredrick/releases/000-bootstrap
+          echo '<!doctype html><meta charset="utf-8"><title>Secret Fredrick</title><p>Fredrick is on his way. Run scripts/deploy-web.sh.</p>' > /var/www/secret-fredrick/releases/000-bootstrap/index.html
+          ln -sfn /var/www/secret-fredrick/releases/000-bootstrap /var/www/secret-fredrick/current
+          cat > /etc/nginx/nginx.conf <<'NGINX'
+          # /etc/nginx/nginx.conf on the EC2 origin (Amazon Linux 2023). Only CloudFront reaches it (port 80,
+          # CloudFront origin-facing prefix list); CloudFront terminates HTTPS and adds the security headers.
+          # infra/web.yaml UserData writes this on first boot; scripts/deploy-web.sh re-installs it on every
+          # deploy (after `nginx -t`), so edit THIS file and keep the copy in web.yaml in step
+          # (scripts/check-nginx-sync.mjs fails the deploy if they differ).
+          user nginx;
+          worker_processes auto;
+          error_log /var/log/nginx/error.log notice;
+          pid /run/nginx.pid;
+          include /usr/share/nginx/modules/*.conf;
+
+          events {
+            worker_connections 1024;
+          }
+
+          http {
+            include /etc/nginx/mime.types;
+            types {
+              model/gltf-binary glb;
+            }
+            default_type application/octet-stream;
+            log_format main '$http_x_forwarded_for [$time_local] "$request" $status $body_bytes_sent "$http_user_agent"';
+            access_log /var/log/nginx/access.log main;
+            sendfile on;
+            tcp_nopush on;
+            keepalive_timeout 65;
+            server_tokens off;
+
+            # CloudFront sends "Via", and nginx skips gzip for proxied requests unless gzip_proxied says otherwise.
+            # CloudFront compresses HTML/JS/CSS itself but not model/gltf-binary, so nginx gzips the GLB.
+            gzip on;
+            gzip_vary on;
+            gzip_proxied any;
+            gzip_comp_level 6;
+            gzip_min_length 1024;
+            gzip_types text/plain text/css application/javascript text/javascript application/json image/svg+xml model/gltf-binary;
+
+            server {
+              listen 80 default_server;
+              listen [::]:80 default_server;
+              server_name _;
+              root /var/www/secret-fredrick/current;
+              index index.html;
+              # Redirects stay relative, so they never point browsers at the origin host.
+              absolute_redirect off;
+
+              location = /healthz {
+                access_log off;
+                default_type text/plain;
+                return 200 "ok\n";
+              }
+
+              # Content-hashed build output.
+              location /_astro/ {
+                add_header Cache-Control "public, max-age=31536000, immutable" always;
+                try_files $uri =404;
+              }
+
+              # three.js r160, GLTFLoader, qrcode.js: pinned versions.
+              location /vendor/ {
+                add_header Cache-Control "public, max-age=31536000, immutable" always;
+                try_files $uri =404;
+              }
+
+              # 3D Fredrick: a new model gets a new file name (Fredrick-v2.glb, -v3 ...), so cache it for a year.
+              location ~* ^/fredrick/.+\.glb$ {
+                add_header Cache-Control "public, max-age=31536000, immutable" always;
+                try_files $uri =404;
+              }
+
+              # fred3d.js keeps its name between releases: short cache.
+              location /fredrick/ {
+                add_header Cache-Control "public, max-age=300" always;
+                try_files $uri =404;
+              }
+
+              # Every invite link /join/<CODE> is the same static shell; the page reads the code from the URL.
+              location ~ ^/join/[^/]+/?$ {
+                add_header Cache-Control "no-cache" always;
+                try_files /join/_/index.html =404;
+              }
+
+              # Group pages take ?gid=...; refreshing any /g/* path lands on a real page.
+              location /g/ {
+                add_header Cache-Control "no-cache" always;
+                try_files $uri $uri/index.html $uri.html /g/home/index.html;
+              }
+
+              location / {
+                add_header Cache-Control "no-cache" always;
+                try_files $uri $uri/index.html $uri.html =404;
+              }
+
+              error_page 404 /404.html;
+            }
+          }
+          NGINX
+          nginx -t
+          systemctl enable --now nginx
+          signal 0
+
+  ElasticIp:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref Instance
+      Tags:
+        - { Key: Name, Value: secret-fredrick-web }
+
+  # ---------- CDN ----------
+  SecurityHeaders:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub ${AWS::StackName}-security-headers
+        Comment: HSTS, nosniff, referrer policy, CSP for Secret Fredrick
+        SecurityHeadersConfig:
+          StrictTransportSecurity: { AccessControlMaxAgeSec: 63072000, IncludeSubdomains: true, Preload: false, Override: true }
+          ContentTypeOptions: { Override: true }
+          ReferrerPolicy: { ReferrerPolicy: strict-origin-when-cross-origin, Override: true }
+          FrameOptions: { FrameOption: DENY, Override: true }
+          ContentSecurityPolicy:
+            Override: true
+            # blob: is for three.js (GLTFLoader turns the GLB's embedded textures into blob: URLs).
+            # 'unsafe-inline' is for style only: the app sets style="" attributes all over.
+            ContentSecurityPolicy: !Sub
+              - >-
+                default-src 'self';
+                script-src 'self'${Hashes};
+                style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
+                font-src 'self' https://fonts.gstatic.com;
+                img-src 'self' data: blob:;
+                connect-src 'self' ${ApiUrl} https://cognito-idp.${AWS::Region}.amazonaws.com blob: data:;
+                worker-src 'self' blob:;
+                media-src 'self' blob:;
+                object-src 'none';
+                base-uri 'self';
+                form-action 'self';
+                frame-ancestors 'none';
+                upgrade-insecure-requests
+              - Hashes: !If
+                  - HasHashes
+                  - !Join ['', [" '", !Join ["' '", !Split [' ', !Ref ScriptHashes]], "'"]]
+                  - ''
+        CustomHeadersConfig:
+          Items:
+            - { Header: Permissions-Policy, Value: 'camera=(self), microphone=(), geolocation=()', Override: true }
+
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: Secret Fredrick
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        # PriceClass_100 has no Indian edge locations; 200 does (Mumbai, Delhi, Chennai, Hyderabad, Bengaluru, Kolkata).
+        PriceClass: PriceClass_200
+        Aliases: !If [HasDomain, [!Ref DomainName], !Ref AWS::NoValue]
+        ViewerCertificate: !If
+          - HasDomain
+          - { AcmCertificateArn: !Ref CertificateArn, SslSupportMethod: sni-only, MinimumProtocolVersion: TLSv1.2_2021 }
+          - { CloudFrontDefaultCertificate: true }
+        Origins:
+          - Id: ec2-nginx
+            # The Elastic IP's public DNS name: stable for the life of the stack.
+            DomainName: !Sub
+              - ec2-${Dashed}.${AWS::Region}.compute.amazonaws.com
+              - Dashed: !Join ['-', !Split ['.', !Ref ElasticIp]]
+            CustomOriginConfig:
+              HTTPPort: 80
+              OriginProtocolPolicy: http-only
+              OriginReadTimeout: 30
+              OriginKeepaliveTimeout: 5
+        DefaultCacheBehavior:
+          # HTML: never cached at the edge, so a deploy is live as soon as the symlink switches.
+          TargetOriginId: ec2-nginx
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # Managed-CachingDisabled
+          ResponseHeadersPolicyId: !Ref SecurityHeaders
+        CacheBehaviors:
+          - PathPattern: /_astro/*
+            TargetOriginId: ec2-nginx
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # Managed-CachingOptimized
+            ResponseHeadersPolicyId: !Ref SecurityHeaders
+          - PathPattern: /fredrick/*
+            TargetOriginId: ec2-nginx
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+            ResponseHeadersPolicyId: !Ref SecurityHeaders
+          - PathPattern: /vendor/*
+            TargetOriginId: ec2-nginx
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+            ResponseHeadersPolicyId: !Ref SecurityHeaders
+
+  # The backend stack reads this for CORS (AWS::SSM::Parameter::Value<String> parameter in template.yaml).
+  SiteUrlParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /secret-fredrick/web/site-url
+      Type: String
+      Description: Secret Fredrick public site URL (CORS origin for the API)
+      Value: !If [HasDomain, !Sub 'https://${DomainName}', !Sub 'https://${Distribution.DomainName}']
+
+Outputs:
+  SiteUrl:
+    Value: !If [HasDomain, !Sub 'https://${DomainName}', !Sub 'https://${Distribution.DomainName}']
+  CloudFrontDomain:
+    Description: Point a custom domain's CNAME/ALIAS here
+    Value: !GetAtt Distribution.DomainName
+  DistributionId:
+    Value: !Ref Distribution
+  InstanceId:
+    Value: !Ref Instance
+  ArtifactBucket:
+    Value: !Ref ArtifactBucket
+  OriginPublicIp:
+    Description: Must NOT answer on port 80 from the internet (only CloudFront may reach it)
+    Value: !Ref ElasticIp
