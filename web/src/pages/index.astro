@@ -27,13 +27,15 @@ const steps = [
           <p class="muted join-hint" id="codeHint">Type the 6-letter code from your organizer, or scan their QR.</p>
         </form>
         <div class="hero-cta"><a class="btn btn-red" href="/create">Start a group</a><span class="muted">Takes under a minute, free for everyone.</span></div>
-        <nav id="mine" class="mine" hidden aria-label="Your groups"><span class="muted">Your groups</span><span id="mineList" class="mine-list"></span></nav>
       </div>
       <div class="hero-art">
         <Fragment set:html={snow(500, 520, 22) + sparkle('14%', '30%', 22, 0) + sparkle('84%', '16%', 16, 0.5) + sparkle('86%', '72%', 20, 1)} />
         <div class="float-chip chip-1" style="left:5%;top:7%"><span class="mini">S</span>Shilo joined from Kochi</div>
         <div class="float-chip chip-2" style="right:4%;top:22%"><Fragment set:html={ICON.check} /> Draw sealed</div>
         <div class="float-chip chip-3" style="left:6%;bottom:7%"><Fragment set:html={ICON.shield} /> Receipt <code>7c60c1bf4f</code></div>
+        <!-- a still of the 3D model, on screen from the first paint until the model is ready (and the fallback
+             for reduced motion / no WebGL); the flat SVG Fredrick isn't shown here -->
+        <img class="hero-poster" src="/fredrick/fredrick-poster.webp" width="327" height="353" alt="" fetchpriority="high" decoding="async" />
         <Fredrick3D anim="WalkIn" size={300} fallback="wave" id="hero" cls="hero-fred-slot" frame={1.6} />
       </div>
     </section>
@@ -50,9 +52,7 @@ const steps = [
 </Base>
 <script>
   import { codeFrom } from '@secret-fredrick/shared';
-  import { api } from '../lib/api';
-  import { currentUser } from '../lib/auth';
-  import { ICON, esc, toast } from '../lib/ui';
+  import { ICON, toast } from '../lib/ui';
 
   document.getElementById('codeForm')!.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -63,18 +63,4 @@ const steps = [
     }
     location.href = '/join/' + c;
   });
-
-  // "Your groups" for signed-in people, so nobody loses their group link.
-  if (currentUser()) {
-    api<{ groups: { gid: string; role: string; name: string }[] }>('GET', '/me/groups')
-      .then(({ groups }) => {
-        if (!groups.length) return;
-        document.getElementById('mineList')!.innerHTML = groups
-          .slice(0, 3)
-          .map((g) => `<a class="chip" href="/g/home?gid=${encodeURIComponent(g.gid)}">${esc(g.name)}</a>`)
-          .join('');
-        document.getElementById('mine')!.hidden = false;
-      })
-      .catch(() => {});
-  }
 </script>

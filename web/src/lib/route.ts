@@ -6,7 +6,7 @@ const AUTH_PAGES = /^\/(signin|signout)(\/|\?|#|$)/;
 /** A same-origin path from ?next=, or null. Rejects other origins (//x, /\x, http:), and the sign-in page itself. */
 export function safeNext(raw: string | null | undefined): string | null {
   if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) return null;
-  if (/[\u0000-\u001f]/.test(raw) || AUTH_PAGES.test(raw)) return null;
+  if ([...raw].some((c) => c.charCodeAt(0) < 32) || AUTH_PAGES.test(raw)) return null; // no control characters
   return raw;
 }
 
