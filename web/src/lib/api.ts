@@ -114,4 +114,3 @@ export interface Receipt {
 
 export const gidFromUrl = () => new URLSearchParams(location.search).get('gid') || '';
 
-/** Where invite links and QR codes point: PUBLIC_SITE_URL in production builds, else this page's origin. */

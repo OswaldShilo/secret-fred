@@ -14,6 +14,7 @@
     "build": "npm run build -w web",
     "lint": "eslint .",
     "format": "prettier --write .",
+    "check:links": "node scripts/check-links.mjs",
     "deploy:api": "bash scripts/deploy-api.sh",
     "deploy:web": "bash scripts/deploy-web.sh",
     "mock:api": "npm run mock -w api",
