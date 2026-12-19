@@ -39,7 +39,7 @@ async function createGroup(event: Event) {
   const name = str(b.name, 'Group name', LIMITS.groupName);
   const budgetInr = int(b.budgetInr, 'Budget', 100, 1_000_000);
   const exchangeDate = str(b.exchangeDate, 'Exchange date', 20);
-  const expected = b.expected === undefined ? 8 : int(b.expected, 'Group size', LIMITS.minMembers, LIMITS.maxMembers);
+  const expected = b.expected === undefined ? 8 : int(b.expected, 'Group size', LIMITS.minMembers, LIMITS.maxExpected);
   if (b.includeMe !== undefined && typeof b.includeMe !== 'boolean') throw badRequest('includeMe must be true or false');
   const includeMe = b.includeMe !== false;
   const organizerName = str(b.organizerName, 'Your name', LIMITS.personName);
@@ -211,7 +211,7 @@ async function patchGroup(event: Event) {
     if (typeof b.locked !== 'boolean') throw badRequest('locked must be true or false');
     set.locked = b.locked;
   }
-  if (b.expected !== undefined) set.expected = int(b.expected, 'Group size', LIMITS.minMembers, LIMITS.maxMembers);
+  if (b.expected !== undefined) set.expected = int(b.expected, 'Group size', LIMITS.minMembers, LIMITS.maxExpected);
   if (!Object.keys(set).length) throw badRequest('Nothing to change');
   // Lock closes CODE# too, so a forwarded screenshot of the QR can't add strangers.
   await transact([
