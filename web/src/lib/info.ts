@@ -10,6 +10,15 @@ export function infoHTML(id: string, label: string, title: string, steps: string
   return `<span class="info-wrap"><button class="info-btn" type="button" data-info="${id}" aria-expanded="false" aria-controls="${id}" aria-label="${esc(label)}">${INFO_SVG}</button><div class="info-pop" id="${id}" role="dialog" aria-labelledby="${id}-t" tabindex="-1" hidden><div class="info-head"><b id="${id}-t">${esc(title)}</b><button class="icon-btn info-close" type="button" aria-label="Close">${ICON.x}</button></div><ol>${steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></div></span>`;
 }
 
+/** Next element to focus when Tab / Shift+Tab is pressed inside a focus trap (wraps at both ends). */
+export function nextFocus<T>(list: T[], current: T | null | undefined, shift: boolean): T | undefined {
+  if (!list.length) return undefined;
+  const i = current == null ? -1 : list.indexOf(current);
+  if (i === -1) return shift ? list[list.length - 1] : list[0];
+  return list[(i + (shift ? -1 : 1) + list.length) % list.length];
+}
+const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 function close(pop: HTMLElement, refocus: boolean) {
   pop.hidden = true;
   const btn = document.querySelector<HTMLButtonElement>(`[data-info="${pop.id}"]`);
@@ -44,8 +53,21 @@ export function mountInfo() {
     for (const p of openPops()) if (!p.contains(t)) close(p, false);
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
     const pops = openPops();
+    if (e.key === 'Tab' && pops.length) {
+      const pop = pops.find((p) => p.contains(document.activeElement)) ?? pops[0];
+      const list = [...pop.querySelectorAll<HTMLElement>(FOCUSABLE)];
+      const active = document.activeElement as HTMLElement | null;
+      // The dialog itself holds focus on open; treat it as "before the first" so Tab goes to the first control.
+      const cur = active === pop ? null : active;
+      const target = nextFocus(list, cur, e.shiftKey);
+      if (target) {
+        e.preventDefault();
+        target.focus();
+      }
+      return;
+    }
+    if (e.key !== 'Escape') return;
     if (!pops.length) return;
     e.stopPropagation();
     pops.forEach((p) => close(p, true));
