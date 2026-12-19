@@ -1,9 +1,9 @@
-# On push to main: test -> deploy-api -> deploy-web. AWS access is a short-lived OIDC session for the
-# role in infra/github-oidc.yaml; there are no AWS keys in GitHub.
-# Setup (once): deploy infra/github-oidc.yaml, then set repository variables
-#   AWS_DEPLOY_ROLE_ARN  (DeployRoleArn output)
-#   CFN_EXEC_ROLE_ARN    (CfnExecRoleArn output)
-# See docs/DEPLOYMENT.md, "CI".
+# On push to main: build the site and ship it to the EC2 origin behind CloudFront, the same way
+# scripts/deploy-web.sh does (S3 release tarball + SSM Run Command, no SSH), then check the live site
+# serves this commit and roll back to the previous release if it doesn't.
+# AWS access is a short-lived OIDC session for the role in infra/github-oidc.yaml; no AWS keys in GitHub.
+# Setup (once) and the repository variables: docs/DEPLOYMENT.md, "CI/CD (GitHub Actions)".
+# The backend (SAM stack) is not deployed from here: run scripts/deploy-api.sh locally.
 name: deploy
 
 on:
@@ -12,49 +12,174 @@ on:
   workflow_dispatch:
 
 permissions:
+  id-token: write # OIDC token for AWS
   contents: read
 
 concurrency:
   group: deploy-prod
   cancel-in-progress: false
 
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
+defaults:
+  run:
+    shell: bash # -eo pipefail
 
-  deploy:
-    needs: test
-    if: ${{ vars.AWS_DEPLOY_ROLE_ARN != '' }}
+jobs:
+  deploy-web:
     runs-on: ubuntu-latest
     environment: production
-    permissions:
-      id-token: write # OIDC token for AWS
-      contents: read
+    timeout-minutes: 20
     env:
       AWS_REGION: ap-south-1
-      CFN_ROLE_ARN: ${{ vars.CFN_EXEC_ROLE_ARN }}
-      CI: 'true'
+      SITE_URL: https://d1ac0c5tbxnpt.cloudfront.net
+      ARTIFACT_BUCKET: ${{ vars.ARTIFACT_BUCKET }}
+      INSTANCE_ID: ${{ vars.INSTANCE_ID }}
+      CF_DISTRIBUTION_ID: ${{ vars.CF_DISTRIBUTION_ID }}
+      SHA: ${{ github.sha }}
     steps:
+      - name: Check repository variables
+        env:
+          AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+          PUBLIC_API_URL: ${{ vars.PUBLIC_API_URL }}
+          PUBLIC_USER_POOL_ID: ${{ vars.PUBLIC_USER_POOL_ID }}
+          PUBLIC_USER_POOL_CLIENT_ID: ${{ vars.PUBLIC_USER_POOL_CLIENT_ID }}
+          PUBLIC_REGION: ${{ vars.PUBLIC_REGION }}
+        run: |
+          missing=()
+          for v in AWS_ROLE_ARN ARTIFACT_BUCKET INSTANCE_ID CF_DISTRIBUTION_ID \
+                   PUBLIC_API_URL PUBLIC_USER_POOL_ID PUBLIC_USER_POOL_CLIENT_ID PUBLIC_REGION; do
+            [ -n "${!v}" ] || missing+=("$v")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing repository variables: ${missing[*]} (see docs/DEPLOYMENT.md, CI/CD)"
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
+        with:
+          node-version: 22
+          cache: npm
       - run: npm ci
+      # Branch protection makes main PR-only, but test again here: nothing untested ships.
+      - name: Lint
+        run: npx eslint .
+      - name: Test
+        run: npm test
+      - name: nginx.conf and its copy in infra/web.yaml are in step
+        run: node scripts/check-nginx-sync.mjs
+
+      - name: Build web/dist
+        env:
+          PUBLIC_SITE_URL: https://d1ac0c5tbxnpt.cloudfront.net
+          PUBLIC_DEMO_MODE: 'false'
+          PUBLIC_LOCAL_AUTH: 'false'
+          PUBLIC_BUILD_SHA: ${{ github.sha }}
+          PUBLIC_API_URL: ${{ vars.PUBLIC_API_URL }}
+          PUBLIC_USER_POOL_ID: ${{ vars.PUBLIC_USER_POOL_ID }}
+          PUBLIC_USER_POOL_CLIENT_ID: ${{ vars.PUBLIC_USER_POOL_CLIENT_ID }}
+          PUBLIC_REGION: ${{ vars.PUBLIC_REGION }}
+        run: |
+          npm run build -w web
+          # Release names start with the UTC time: deploy/remote/release.sh prunes and
+          # deploy/remote/rollback.sh picks "the previous release" by sorting names, so a bare
+          # git sha would break both. The sha follows, and the site's <meta name="build"> carries it.
+          RELEASE="$(date -u +%Y%m%d%H%M%S)-${SHA::7}"
+          echo "RELEASE=$RELEASE" >> "$GITHUB_ENV"
+          printf '%s\n' "$RELEASE" > web/dist/release.txt
+          # Never ship a build that talks to the local mock API.
+          if grep -rlq -e '127\.0\.0\.1:8787' -e 'localhost:8787' web/dist/_astro; then
+            echo "::error::the build points at the local mock API"; exit 1
+          fi
+          grep -qF "<meta name=\"build\" content=\"$SHA\">" web/dist/index.html \
+            || { echo "::error::web/dist/index.html has no build meta tag for $SHA"; exit 1; }
+          echo "release $RELEASE"
+
       - uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-          role-session-name: secret-fredrick-${{ github.run_id }}
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-session-name: secret-fredrick-deploy-${{ github.run_id }}
           aws-region: ap-south-1
-      - uses: aws-actions/setup-sam@v2
-        with: { use-installer: true }
-      - name: deploy-api
-        run: bash scripts/deploy-api.sh
-      - name: deploy-web
-        run: bash scripts/deploy-web.sh
+
+      # Read-only check. The role has no ec2:StartInstances, and this job never tries.
+      - name: EC2 origin is running
+        run: |
+          STATE=$(aws ec2 describe-instances --instance-ids "$INSTANCE_ID" \
+            --query 'Reservations[0].Instances[0].State.Name' --output text)
+          if [ "$STATE" != "running" ]; then
+            echo "::error::EC2 instance $INSTANCE_ID is $STATE. Start it (I stop it to save credit), then re-run this job."
+            exit 1
+          fi
+          echo "$INSTANCE_ID is running"
+
+      # The CloudFront CSP allows only the inline-script hashes stored in the web stack's ScriptHashes
+      # parameter. Changing it is a stack update, which this role can't do (on purpose). So compare the
+      # build's hashes with the CSP header the live site sends and stop before shipping a page whose
+      # inline scripts the browser would block.
+      - name: CSP allows this build's inline scripts
+        run: |
+          HASHES=$(node scripts/csp-hashes.mjs web/dist)
+          CSP=$(curl -sSI --max-time 20 "$SITE_URL/" | tr -d '\r' | grep -i '^content-security-policy:' || true)
+          [ -n "$CSP" ] || { echo "::error::$SITE_URL/ sent no Content-Security-Policy header"; exit 1; }
+          missing=()
+          for h in $HASHES; do
+            grep -qF "'$h'" <<<"$CSP" || missing+=("$h")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Inline scripts changed (new CSP hashes: ${missing[*]}). Run 'bash scripts/deploy-web.sh' locally once: it updates the CSP and ships this release. Then re-run this job."
+            exit 1
+          fi
+          echo "CSP allows all inline scripts (${HASHES:-none})"
+
+      - name: Upload the release to S3
+        run: |
+          tar -C web/dist -czf "$RUNNER_TEMP/site.tgz" .
+          aws s3 cp "$RUNNER_TEMP/site.tgz" "s3://$ARTIFACT_BUCKET/releases/$RELEASE/site.tgz" --only-show-errors
+          aws s3 cp deploy/nginx.conf "s3://$ARTIFACT_BUCKET/releases/$RELEASE/nginx.conf" --only-show-errors
+          echo "s3://$ARTIFACT_BUCKET/releases/$RELEASE/ ($(du -h "$RUNNER_TEMP/site.tgz" | cut -f1))"
+
+      # ssm_run (scripts/lib.sh) sends the script inline through AWS-RunShellScript, polls
+      # get-command-invocation until it leaves Pending/InProgress/Delayed (up to 6 minutes), prints the
+      # script's stdout/stderr and fails unless the status is Success. release.sh only switches the
+      # "current" symlink after the release unpacked and nginx -t passed.
+      - name: Switch the origin to the release (SSM Run Command)
+        id: release
+        run: |
+          . scripts/lib.sh
+          ssm_run "$INSTANCE_ID" "secret-fredrick web $RELEASE (CI)" deploy/remote/release.sh "$ARTIFACT_BUCKET" "$RELEASE" "$AWS_REGION"
+
+      - name: CloudFront invalidation
+        run: |
+          aws cloudfront create-invalidation --distribution-id "$CF_DISTRIBUTION_ID" --paths '/*' \
+            --query 'Invalidation.[Id,Status]' --output text
+
+      - name: Health check
+        id: health
+        run: |
+          # HTML isn't cached at the edge, so this normally passes at once; retry for about 2 minutes.
+          for i in $(seq 1 24); do
+            CODE=$(curl -s --max-time 15 -o "$RUNNER_TEMP/index.html" -w '%{http_code}' "$SITE_URL/" || true)
+            if [ "$CODE" = 200 ] && grep -qF "<meta name=\"build\" content=\"$SHA\">" "$RUNNER_TEMP/index.html"; then
+              echo "200 OK, $SITE_URL serves build $SHA (release $RELEASE)"
+              exit 0
+            fi
+            echo "attempt $i: HTTP $CODE, build $(grep -o '<meta name="build" content="[^"]*"' "$RUNNER_TEMP/index.html" 2>/dev/null || echo '?')"
+            sleep 5
+          done
+          echo "::error::$SITE_URL is not serving build $SHA"
+          exit 1
+
+      # After a failed switch or a failed health check. release.sh may or may not have switched "current"
+      # to this release (it switches near its end), so rollback.sh --if-current only acts when this
+      # release is live, pointing "current" back at the release before it; otherwise it changes nothing.
+      - name: Roll back to the previous release
+        if: failure() && (steps.release.outcome == 'failure' || steps.health.outcome == 'failure')
+        run: |
+          . scripts/lib.sh
+          ssm_run "$INSTANCE_ID" "secret-fredrick web rollback from $RELEASE (CI)" deploy/remote/rollback.sh --if-current "$RELEASE"
+          aws cloudfront create-invalidation --distribution-id "$CF_DISTRIBUTION_ID" --paths '/*' \
+            --query 'Invalidation.[Id,Status]' --output text
+          CODE=$(curl -s --max-time 15 -o "$RUNNER_TEMP/live.html" -w '%{http_code}' "$SITE_URL/" || true)
+          LIVE=$(grep -o '<meta name="build" content="[^"]*">' "$RUNNER_TEMP/live.html" 2>/dev/null || echo 'no build meta tag')
+          echo "live now: HTTP $CODE, $LIVE"
+          echo "::error::Deploy of $RELEASE failed (see the step above). $SITE_URL/ returns $CODE with $LIVE."
+          exit 1

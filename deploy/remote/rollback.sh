@@ -1,8 +1,21 @@
-# Runs as root on the EC2 origin through SSM Run Command (scripts/rollback-web.sh). Optional arg: release.
+# Runs as root on the EC2 origin through SSM Run Command (scripts/rollback-web.sh, .github/workflows/deploy.yml).
 # Points "current" at the release before the live one (or at the one named), then reloads Nginx.
+#   rollback.sh                          the release before the live one
+#   rollback.sh <release>                that release
+#   rollback.sh --if-current <release>   roll back only if <release> is live (CI: a failed deploy of
+#                                        <release>); otherwise change nothing and exit 0
 set -euo pipefail
 BASE=/var/www/secret-fredrick
 CUR=$(basename "$(readlink -f "$BASE/current")")
+if [ "${1:-}" = "--if-current" ]; then
+  EXPECT="${2:?--if-current needs a release name}"
+  if [ "$CUR" != "$EXPECT" ]; then
+    echo "live release is $CUR, not $EXPECT: nothing to roll back"
+    echo "releases: $(ls -1 "$BASE/releases" | tr '\n' ' ')"
+    exit 0
+  fi
+  shift 2
+fi
 if [ -n "${1:-}" ]; then
   TARGET="$1"
 else

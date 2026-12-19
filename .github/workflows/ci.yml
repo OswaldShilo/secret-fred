@@ -1,0 +1,30 @@
+# Every pull request: typecheck, lint, tests and a production build. No AWS access.
+name: ci
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: typecheck (shared, api, web astro check)
+        run: npm run typecheck
+      - run: npx eslint .
+      - run: npm test
+      - name: build (astro build)
+        run: npm run build

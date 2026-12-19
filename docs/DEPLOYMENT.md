@@ -1,13 +1,13 @@
 # Deploying Secret Fredrick (AWS ap-south-1)
 
-Everything is infrastructure as code: two CloudFormation stacks, plus an optional third for CI. Nothing is
+Everything is infrastructure as code: two CloudFormation stacks, plus a third for CI. Nothing is
 set up by hand in the console.
 
 | Stack | Template | What it holds |
 |---|---|---|
 | `secret-fredrick` | `infra/template.yaml` (SAM) | HTTP API + JWT authorizer, 3 Lambdas (Node 22, arm64), DynamoDB `SecretFredrick` (PITR on), Cognito `secret-fredrick-users` (email one-time codes via SES), alarms, 14-day logs |
 | `secret-fredrick-web` | `infra/web.yaml` | CloudFront, EC2 t4g.micro + Nginx (AL2023 arm64), Elastic IP, security group, artifact bucket, SSM parameter with the site URL |
-| `secret-fredrick-ci` (optional) | `infra/github-oidc.yaml` | GitHub OIDC provider, deploy role, CloudFormation execution role |
+| `secret-fredrick-github-oidc` (CI) | `infra/github-oidc.yaml` | GitHub OIDC provider and the deploy role for `.github/workflows/deploy.yml` |
 
 ## Architecture
 
@@ -60,7 +60,7 @@ flowchart LR
   - `/join/<code>` serves the `/join/_/` shell, and `/g/*` falls back to `/g/home/`.
   - `infra/web.yaml` writes this config on first boot, and every deploy re-installs it after `nginx -t`.
     `scripts/check-nginx-sync.mjs` keeps the two copies identical.
-- **Releases** live in `/var/www/secret-fredrick/releases/<UTC timestamp>`. `current` is a symlink that is
+- **Releases** live in `/var/www/secret-fredrick/releases/<UTC timestamp>` (CI adds `-<short sha>`). `current` is a symlink that is
   switched with an atomic `rename`. The last 3 releases are kept.
 
 ## One-time setup
@@ -140,28 +140,122 @@ longer call the real API. Use one of these:
 SES stays in the sandbox, so only verified addresses receive sign-in codes. To add a tester, and for the
 production-access request text, see [ses-production-access.md](ses-production-access.md).
 
-## CI (optional): GitHub Actions with OIDC
+## CI/CD (GitHub Actions)
 
-`.github/workflows/deploy.yml` runs on every push to `main`: tests, then `deploy-api`, then `deploy-web`.
-It uses a short-lived OIDC session and stores no AWS keys. To turn it on:
+Two workflows, and no AWS keys stored in GitHub:
+
+- **`.github/workflows/ci.yml`** runs on every pull request, with no AWS access. It runs `npm ci`,
+  `npm run typecheck` (shared, api, `astro check`), `npx eslint .`, `npm test` and `npm run build`.
+- **`.github/workflows/deploy.yml`** runs on every push to `main` (and by hand: Actions → deploy → Run
+  workflow). It ships the frontend only, in the `production` environment, one run at a time (a new run
+  waits for the one in progress). AWS access is a short-lived OIDC session for the role
+  `secret-fredrick-github-deploy`.
+
+What a deploy does:
+
+1. Runs `npx eslint .` and `npm test` again. Then it builds `web/dist` with `PUBLIC_SITE_URL=https://d1ac0c5tbxnpt.cloudfront.net`, `PUBLIC_DEMO_MODE=false`,
+   `PUBLIC_BUILD_SHA=<commit sha>` and the `PUBLIC_*` repository variables. Every page then carries
+   `<meta name="build" content="<sha>">`.
+2. Names the release `<UTC timestamp>-<short sha>`, for example `20261220143000-ce9aa4c`. The timestamp
+   comes first because `release.sh` prunes and `rollback.sh` picks the previous release by sorting names.
+3. Fails if the instance isn't `running`. It never starts it, and the role can't.
+4. Fails if the build's inline scripts need CSP hashes that the live site doesn't allow yet. The fix: run
+   `bash scripts/deploy-web.sh` locally once. It updates the web stack's `ScriptHashes` parameter, which the
+   CI role is not allowed to do.
+5. Uploads `site.tgz` and `nginx.conf` to `s3://<bucket>/releases/<release>/`.
+6. Runs `deploy/remote/release.sh` through SSM, the same way `scripts/deploy-web.sh` does. It waits up to
+   6 minutes and fails unless the command succeeds.
+7. Invalidates CloudFront `/*`.
+8. Checks for about 2 minutes that the site returns 200 with this commit's build meta tag.
+9. If step 6 or step 8 fails, it runs `deploy/remote/rollback.sh --if-current <release>`. That switches
+   back to the previous release only if this release is live, and otherwise changes nothing. Then it
+   prints the live build meta tag, and the job fails.
+
+The backend is not deployed from CI. Run `bash scripts/deploy-api.sh` locally.
+
+### One-time setup
+
+Do these in order. The role's trust policy accepts the OIDC subject `environment:production`, and any
+job that names that environment gets it, whatever its branch. So the `production` environment must
+exist, restricted to `main`, **before** the role does. Otherwise a workflow on another branch could
+assume the role in the meantime.
 
 ```bash
-aws cloudformation deploy --region ap-south-1 --stack-name secret-fredrick-ci --template-file infra/github-oidc.yaml \
-  --capabilities CAPABILITY_NAMED_IAM --tags project=secret-fredrick \
-  --parameter-overrides GitHubRepo=<owner>/<repo>
-# if the account already has the GitHub OIDC provider, add ExistingOidcProviderArn=arn:aws:iam::065948378116:oidc-provider/token.actions.githubusercontent.com
-aws cloudformation describe-stacks --region ap-south-1 --stack-name secret-fredrick-ci --query 'Stacks[0].Outputs'
-gh variable set AWS_DEPLOY_ROLE_ARN --body <DeployRoleArn>
-gh variable set CFN_EXEC_ROLE_ARN   --body <CfnExecRoleArn>
+R=OswaldShilo/secret-fred
+
+# 1. The production environment, deployable from main only (before the role exists)
+gh api -X PUT repos/$R/environments/production \
+  -F 'deployment_branch_policy[protected_branches]=false' -F 'deployment_branch_policy[custom_branch_policies]=true'
+gh api -X POST repos/$R/environments/production/deployment-branch-policies -f name=main -f type=branch
+gh api repos/$R/environments/production/deployment-branch-policies --jq '.branch_policies[].name'   # must print: main
+
+# 2. Branch protection on main: changes must pass the "ci" check, admins included,
+#    so nothing untested reaches main (and so the deploy workflow) by a direct push
+gh api -X PUT repos/$R/branches/main/protection --input - <<'JSON'
+{ "required_status_checks": { "strict": true, "checks": [{ "context": "ci" }] },
+  "enforce_admins": true, "required_pull_request_reviews": null, "restrictions": null }
+JSON
+
+# 3. Does the account already have the GitHub OIDC provider? (An account can only have one.)
+aws iam list-open-id-connect-providers
+#    No token.actions.githubusercontent.com in the list: CreateOidcProvider=true (below).
+#    Listed already: use CreateOidcProvider=false (it reuses
+#    arn:aws:iam::065948378116:oidc-provider/token.actions.githubusercontent.com).
+
+# 4. The OIDC provider and the deploy role
+aws cloudformation deploy --region ap-south-1 --stack-name secret-fredrick-github-oidc --template-file infra/github-oidc.yaml --capabilities CAPABILITY_NAMED_IAM --parameter-overrides CreateOidcProvider=true
+aws cloudformation describe-stacks --region ap-south-1 --stack-name secret-fredrick-github-oidc \
+  --query "Stacks[0].Outputs[?OutputKey=='DeployRoleArn'].OutputValue" --output text
+
+# 5. Repository variables (none of these are secrets)
+api() { aws cloudformation describe-stacks --region ap-south-1 --stack-name secret-fredrick \
+  --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
+gh variable set AWS_ROLE_ARN       -R $R --body arn:aws:iam::065948378116:role/secret-fredrick-github-deploy
+gh variable set ARTIFACT_BUCKET    -R $R --body secret-fredrick-web-artifacts-065948378116-ap-south-1
+gh variable set INSTANCE_ID        -R $R --body i-049889196b3978897
+gh variable set CF_DISTRIBUTION_ID -R $R --body E3CAWHK8CEKG5T
+gh variable set PUBLIC_API_URL             -R $R --body "$(api ApiUrl)"
+gh variable set PUBLIC_USER_POOL_ID        -R $R --body "$(api UserPoolId)"
+gh variable set PUBLIC_USER_POOL_CLIENT_ID -R $R --body "$(api UserPoolClientId)"
+gh variable set PUBLIC_REGION              -R $R --body ap-south-1
 ```
 
-- **Deploy role:** can only work on the two stacks' change sets, upload to the artifact and SAM buckets,
-  send `AWS-RunShellScript` to instances tagged `project=secret-fredrick`, read command results, and
-  invalidate distributions tagged `project=secret-fredrick`.
-- **Execution role:** CloudFormation uses it to change the resources, so the workflow never holds
-  Lambda, IAM or EC2 write access.
-- Once a stack has been deployed with `--role-arn`, CloudFormation keeps using that role for later
-  updates, including local ones.
+The role trusts two OIDC subjects, both from `OswaldShilo/secret-fred` only: `ref:refs/heads/main` and
+`environment:production`. Never loosen the `production` branch policy.
+
+`enforce_admins: true` also applies to the owner: changes reach `main` only through a pull request
+whose `ci` check passed. The deploy job also runs lint and tests again before it builds.
+
+If the web stack is ever recreated, the bucket name stays the same, but the instance and distribution
+IDs change. Update the `INSTANCE_ID` and `CF_DISTRIBUTION_ID` variables, and redeploy the OIDC stack with
+`--parameter-overrides InstanceId=... DistributionId=...`.
+
+### What the deploy role can do (infra/github-oidc.yaml)
+
+| Action | Resource |
+|---|---|
+| `s3:PutObject`, `s3:GetObject` | `arn:aws:s3:::secret-fredrick-web-artifacts-065948378116-ap-south-1/releases/*` |
+| `s3:ListBucket` (prefix `releases/*` only) | the artifact bucket |
+| `ssm:SendCommand` | instance `i-049889196b3978897` and the `AWS-RunShellScript` document, nothing else |
+| `ssm:GetCommandInvocation`, `ssm:ListCommandInvocations` | `*` (no resource-level permissions exist) |
+| `ec2:DescribeInstances` | `*` (read-only; no start, stop or modify) |
+| `cloudfront:CreateInvalidation`, `cloudfront:GetInvalidation` | distribution `E3CAWHK8CEKG5T` |
+
+It has no CloudFormation, IAM, Lambda or EC2 write rights.
+
+### Deploying the backend from CI (not set up: needs owner approval)
+
+A job that runs `sam deploy` for the `secret-fredrick` stack would need much more access:
+
+- **On the deploy role:** `cloudformation:CreateChangeSet`, `DescribeChangeSet`, `ExecuteChangeSet`,
+  `DeleteChangeSet`, `DescribeStacks` and `DescribeStackEvents` on the `secret-fredrick` stack, plus the
+  `Serverless-2016-10-31` transform.
+- **Also on the deploy role:** `iam:PassRole` for a CloudFormation execution role, limited to
+  `iam:PassedToService = cloudformation.amazonaws.com`, and `s3:PutObject`/`GetObject` on the SAM
+  artifacts bucket (`aws-sam-cli-managed-default-samclisourcebucket-*`).
+- **On the execution role,** which CloudFormation uses to change the resources: Lambda, API Gateway,
+  Cognito, DynamoDB (the `SecretFredrick` table), KMS, SNS, CloudWatch Logs and alarms, and IAM for the
+  stack's own `secret-fredrick-*` roles.
 
 ## Costs (ap-south-1, on-demand; check the current pricing pages)
 
