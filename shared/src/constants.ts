@@ -31,4 +31,5 @@ export const LIMITS = {
   address: 200,
   minMembers: 3,
   maxMembers: 60,
+  maxExpected: 50,
 };

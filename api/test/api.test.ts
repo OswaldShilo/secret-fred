@@ -340,6 +340,31 @@ describe('draw, dropout and late join', () => {
   });
 });
 
+describe('group size (expected) limits', () => {
+  const mk = (expected: unknown) =>
+    call('POST /groups', {
+      sub: ORG,
+      body: { name: 'Size test', budgetInr: 800, exchangeDate: 'Dec 25', expected, organizerName: 'Priya', city: 'Pune' },
+    });
+
+  it('rejects 2 and 51, accepts 3 and 50', async () => {
+    expect((await mk(2)).status).toBe(400);
+    expect((await mk(3)).status).toBe(201);
+    expect((await mk(50)).status).toBe(201);
+    expect((await mk(51)).status).toBe(400);
+  });
+
+  it('accepts a numeric string (int() coerces it)', async () => {
+    expect((await mk('10')).status).toBe(201);
+  });
+
+  it('rejects PATCH expected 51', async () => {
+    const c = await mk(8);
+    const r = await call('PATCH /groups/{gid}', { sub: ORG, params: { gid: c.body.gid }, body: { expected: 51 } });
+    expect(r.status).toBe(400);
+  });
+});
+
 describe('GET /me/groups', () => {
   const mk = async (sub: string, name: string) => {
     const c = await call('POST /groups', {
