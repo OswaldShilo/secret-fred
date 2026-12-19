@@ -221,7 +221,9 @@ gh variable set PUBLIC_REGION              -R $R --body ap-south-1
 ```
 
 The role trusts two OIDC subjects, both from `OswaldShilo/secret-fred` only: `ref:refs/heads/main` and
-`environment:production`. Never loosen the `production` branch policy.
+`environment:production`. The repo uses GitHub's immutable subject format, so the trust policy spells them
+`repo:OswaldShilo@180853556/secret-fred@1503512200:…` (owner and repository IDs). If AWS says "Not authorized
+to perform sts:AssumeRoleWithWebIdentity", compare with `gh api repos/OswaldShilo/secret-fred/actions/oidc/customization/sub`. Never loosen the `production` branch policy.
 
 `enforce_admins: true` also applies to the owner: changes reach `main` only through a pull request
 whose `ci` check passed. The deploy job also runs lint and tests again before it builds.
