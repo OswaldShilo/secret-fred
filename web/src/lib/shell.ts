@@ -3,10 +3,10 @@
 import { gidFromUrl } from './api';
 import { currentUser, signOut } from './auth';
 import { myGroups, type MyGroup } from './groups';
+import { switchTarget, withGid } from './nav';
 import { esc } from './ui';
 
 const LAST = 'sf-last-gid';
-const ORG_ONLY = new Set(['/g/manage']);
 
 export function lastGid(): string {
   try {
@@ -16,17 +16,11 @@ export function lastGid(): string {
   }
 }
 
-/** /g/home?gid=X#hash, keeping the page you're on when you switch groups. */
-const withGid = (href: string, gid: string) => {
-  const [path, hash] = href.split('#');
-  return `${path}?gid=${encodeURIComponent(gid)}${hash ? '#' + hash : ''}`;
-};
-
 function switcherHTML(groups: MyGroup[], gid: string) {
   const here = location.pathname.replace(/\/$/, '');
   return `<ul role="list">${groups
     .map((g) => {
-      const page = g.role !== 'organizer' && ORG_ONLY.has(here) ? '/g/home' : here.startsWith('/g/') ? here : '/g/home';
+      const page = switchTarget(here, g.role);
       return `<li><a href="${withGid(page, g.gid)}" ${g.gid === gid ? 'aria-current="true"' : ''}><span>${esc(g.name)}</span><span class="switch-role">${g.role === 'organizer' ? 'Host' : 'Member'}</span></a></li>`;
     })
     .join('')}</ul><a class="switch-all" href="/groups">All groups</a>`;
