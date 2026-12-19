@@ -37,7 +37,7 @@ import { snow } from '../lib/ui';
 
   const KEY = 'sf-create-draft';
   const MIN = LIMITS.minMembers; // 3
-  const MAX = 50;
+  const MAX = LIMITS.maxExpected; // 50
   interface Draft {
     step: number;
     name: string;
@@ -123,7 +123,7 @@ import { snow } from '../lib/ui';
             <div class="field"><label for="wMe">Your name</label><input class="input" id="wMe" maxlength="${LIMITS.personName}" value="${esc(d.me)}" placeholder="e.g. Priya" autocomplete="given-name"></div>
             <div class="field"><label for="wCity">Your city</label><select class="select" id="wCity">${CITIES.map((c) => `<option ${c === d.city ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
           </div>
-          <label class="toggle-row"><span>Include me (I get a match too)</span><input type="checkbox" role="switch" id="wInclude" ${d.includeMe ? 'checked' : ''}><span class="switch" aria-hidden="true"></span></label>
+          <label class="toggle-row"><span>Include me in the names</span><input type="checkbox" role="switch" id="wInclude" ${d.includeMe ? 'checked' : ''}><span class="switch" aria-hidden="true"></span></label>
         </div>`;
     return `<h1 class="wiz-q">Last step: where should we send your code?</h1>${emailStepHTML("We'll email a one-time code to confirm it's you. No password.")}`;
   }
@@ -269,15 +269,27 @@ import { snow } from '../lib/ui';
     }
     d.step += 1;
     save();
+    history.pushState({ step: d.step }, '', '#step-' + d.step);
     render();
   });
   $('wizBack').addEventListener('click', () => {
     collect(d.step); // keep what was typed, even if incomplete
     d.step = Math.max(1, d.step - 1);
     save();
+    history.pushState({ step: d.step }, '', '#step-' + d.step);
+    render();
+  });
+  // Browser back/forward: restore the step from history state (collect what was typed first, like Back).
+  window.addEventListener('popstate', (e) => {
+    const step = (e.state as { step?: number } | null)?.step;
+    if (typeof step !== 'number') return;
+    collect(d.step);
+    d.step = Math.min(total(), Math.max(1, Math.round(step) || 1));
+    save();
     render();
   });
 
   render();
+  history.replaceState({ step: d.step }, '', '#step-' + d.step);
   hydrate3D();
 </script>
