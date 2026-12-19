@@ -3,13 +3,6 @@
 import Base from '../layouts/Base.astro';
 import Fredrick3D from '../components/Fredrick3D.astro';
 import { ICON, snow, sparkle } from '../lib/ui';
-const steps = [
-  ['Create', 'Name it, set a ₹ budget and the date.'],
-  ['Invite', 'Share the QR or one WhatsApp link.'],
-  ['Wishlist', 'Wishes and an address only your Santa sees.'],
-  ['Draw', 'One loop that respects every exclusion.'],
-  ['Reveal', 'Everyone breaks their own seal.'],
-];
 ---
 <Base three>
   <div class="landing">
@@ -38,15 +31,6 @@ const steps = [
         <img class="hero-poster" src="/fredrick/fredrick-poster.webp" width="327" height="353" alt="" fetchpriority="high" decoding="async" />
         <Fredrick3D anim="WalkIn" size={300} fallback="wave" id="hero" cls="hero-fred-slot" frame={1.6} />
       </div>
-    </section>
-
-    <section id="how" class="how" aria-labelledby="howH">
-      <h2 id="howH" class="sr-only">How it works</h2>
-      <ol class="flow">
-        {steps.map((s, i) => (
-          <li class="flow-step"><span class="n" aria-hidden="true">{i + 1}</span><b>{s[0]}</b><span class="muted">{s[1]}</span></li>
-        ))}
-      </ol>
     </section>
   </div>
 </Base>
