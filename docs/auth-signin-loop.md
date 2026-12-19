@@ -10,7 +10,7 @@ comes from reading code and git history, so "confirmed" means "visible in the co
 
 | # | Cause | Status |
 |---|-------|--------|
-| a | `goSignIn()` built `?next=` from `location.pathname + location.search` with no guard. Called on /signin, it produced `next=/signin`. After the code, `location.href = next` returned to the form. `safeNext` only blocked other origins and returned `/`, never rejected `/signin`. | Confirmed in the diff. |
+| a | `goSignIn()` built `?next=` from `location.pathname + location.search` with no guard. Called on /signin, it would produce `next=/signin`, and `location.href = next` would return to the form. `safeNext` never rejected `/signin`. | Missing guard: confirmed in the diff. Trigger: inferred (see below). |
 | b | New accounts: `SignUp` returns a `Session`, but it was not passed to `ConfirmSignUp`. Cognito then returns no auto sign-in session, so `submitCode` fell through without tokens and the form asked for a second code. | Confirmed in the diff. That Cognito needs the session for auto sign-in is from the API docs, not observed. |
 | c | Tokens lived in `sessionStorage`, which is per tab. A link opened in a new tab (the email, a shared invite) looked signed out and was sent to /signin. | Confirmed in the diff. |
 | d | /signin had no "already signed in" check, so it showed the form to a signed-in person. | Confirmed in the old `signin.astro`. |
@@ -35,8 +35,8 @@ Read from `infra/web.yaml` (not tested against the live distribution):
   A wrong `ApiUrl` parameter at deploy time would block API calls (e.g. the group count) but not Cognito.
 - HTML is served with `Cache-Control: no-cache`, so an old /signin page should not be stale at the edge.
 - Pages are static files. Redirects are client-side, so CloudFront never redirects /signin itself.
-- Local dev can use `PUBLIC_LOCAL_AUTH` (a fake sign-in). CloudFront uses real Cognito. So (b) only
-  shows on CloudFront, and (d) was easier to see locally with a stored session.
+- Local dev can use `PUBLIC_LOCAL_AUTH` (a fake sign-in). (b) never runs there, so it could only
+  show against real Cognito.
 
 ## Storage keys are origin-independent
 
@@ -46,6 +46,8 @@ That is expected. Signing in on one does not sign you in on the other.
 
 ## Inferred, not confirmed
 
+- Who called `goSignIn()` on /signin. `requireAuth` runs only on protected pages, but `api.ts` (lines 23, 36)
+  also calls it on a missing token or a 401. An API call made from /signin is the plausible trigger.
 - That (b) is what a CloudFront user hit first. Existing accounts use EMAIL_OTP, which is unaffected by (b).
   They could only hit (a) or (c).
 - That `next=/signin` came from a user path rather than a bookmark. The code allowed it either way.
