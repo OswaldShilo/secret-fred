@@ -6,7 +6,7 @@ import type {
   AuthenticationResultType,
   CognitoIdentityProviderClient,
 } from '@aws-sdk/client-cognito-identity-provider';
-import { safeNext as safeNextPath } from './route';
+import { signInUrl } from './route';
 
 const KEY = 'sf-session-v1';
 const FLOW = 'sf-signin-flow';
@@ -124,8 +124,7 @@ export const currentUser = () => {
 
 export function goSignIn() {
   if (location.pathname.startsWith('/signin')) return; // already there: no ?next=/signin loop
-  const next = safeNextPath(location.pathname + location.search + location.hash);
-  location.href = '/signin' + (next ? '?next=' + encodeURIComponent(next) : '');
+  location.href = signInUrl(location.pathname + location.search + location.hash);
 }
 
 /** Call at the top of pages that need an account. Returns false (and redirects) when signed out. */
