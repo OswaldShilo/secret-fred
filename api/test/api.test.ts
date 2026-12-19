@@ -339,3 +339,35 @@ describe('draw, dropout and late join', () => {
     expect(db.prefix(`GROUP#${gid}`, 'HASH#')).toHaveLength(0);
   });
 });
+
+describe('GET /me/groups', () => {
+  const mk = async (sub: string, name: string) => {
+    const c = await call('POST /groups', {
+      sub,
+      body: { name, budgetInr: 800, exchangeDate: 'Dec 25', expected: 8, organizerName: 'Priya', city: 'Pune' },
+    });
+    expect(c.status).toBe(201);
+    return c.body.gid as string;
+  };
+
+  it('lists hosted and joined groups with the right role and name', async () => {
+    const a = await mk('sub-priya', 'Office');
+    const b = await mk('sub-priya', 'Family');
+    const c = await mk('sub-aditi', 'Neighbours');
+    expect((await call('POST /groups/{gid}/join', { sub: 'sub-priya', params: { gid: c }, body: { name: 'Priya', city: 'Pune' } })).status).toBe(201);
+    const r = await call('GET /me/groups', { sub: 'sub-priya' });
+    expect(r.status).toBe(200);
+    const byGid = Object.fromEntries(r.body.groups.map((g: any) => [g.gid, g]));
+    expect(r.body.groups).toHaveLength(3);
+    expect(byGid[a]).toEqual({ gid: a, role: 'organizer', name: 'Office' });
+    expect(byGid[b]).toEqual({ gid: b, role: 'organizer', name: 'Family' });
+    expect(byGid[c]).toEqual({ gid: c, role: 'member', name: 'Neighbours' });
+  });
+
+  it('returns [] for a user in no groups', async () => {
+    await mk('sub-priya', 'Office');
+    const r = await call('GET /me/groups', { sub: 'sub-nobody' });
+    expect(r.status).toBe(200);
+    expect(r.body.groups).toEqual([]);
+  });
+});
