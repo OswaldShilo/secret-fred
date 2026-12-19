@@ -52,15 +52,15 @@ import { loadingView } from '../lib/views';
     const exp = Math.max(G.expected || n, n);
     const st = c.status.toLowerCase();
     return `<article class="card gcard" aria-labelledby="g-${esc(c.gid)}">
-      <div class="gcard-top"><h2 id="g-${esc(c.gid)}">${esc(G.name)}</h2><span class="role ${org ? 'role-org' : 'role-mem'}">${org ? 'Organiser' : 'Member'}</span></div>
+      <div class="gcard-top"><h2 id="g-${esc(c.gid)}">${esc(G.name)}</h2><span class="role ${org ? 'role-org' : 'role-mem'}">${org ? 'Host' : 'Member'}</span></div>
       <div><p style="font-weight:600;margin-bottom:6px">${joinedOf(n, G.expected)}</p><div class="progress" aria-hidden="true"><span style="width:${Math.round((n / exp) * 100)}%"></span></div></div>
-      <dl class="gcard-meta"><div><dt>Budget</dt><dd>₹${G.budgetInr.toLocaleString('en-IN')}</dd></div><div><dt>Exchange</dt><dd>${esc(G.exchangeDate)}</dd></div><div><dt>Code</dt><dd>${esc(G.code)}</dd></div></dl>
+      <dl class="gcard-meta"><div><dt>Budget</dt><dd>₹${G.budgetInr.toLocaleString('en-IN')}</dd></div><div><dt>Swap day</dt><dd>${esc(G.exchangeDate)}</dd></div><div><dt>Code</dt><dd>${esc(G.code)}</dd></div></dl>
       <div class="gcard-foot"><span class="status st-${st}">${c.status}</span>
         <a class="btn ${org ? 'btn-pine' : 'btn-red'} btn-sm" href="${href(org ? '/g/manage' : '/g/home')}">${org ? 'Manage' : 'Open'} ${ICON.arrow}</a></div>
     </article>`;
   }
 
-  const empty = () => `<section class="card empty-state">${fredrick('wave', 150)}<h2>No groups yet</h2><p class="muted">Start one for your friends, or join with the code your organiser shared.</p><div class="head-actions" style="justify-content:center"><a class="btn btn-red" href="/create">Start a group</a><button class="btn btn-ghost" type="button" data-open-join>Join with a code</button></div></section>`;
+  const empty = () => `<section class="card empty-state">${fredrick('wave', 150)}<h2>No groups yet</h2><p class="muted">Start one for your friends, or join with the code your host shared.</p><div class="head-actions" style="justify-content:center"><a class="btn btn-red" href="/create">Start a group</a><button class="btn btn-ghost" type="button" data-open-join>Join with a code</button></div></section>`;
 
   function openJoin() {
     $('joinForm').hidden = false;
@@ -104,7 +104,7 @@ import { loadingView } from '../lib/views';
     showName();
     const orgCount = cards.filter((c) => c.role === 'organizer').length;
     $('countLine').textContent = cards.length
-      ? `${plural(cards.length, 'group')} · organising ${orgCount}, member of ${cards.length - orgCount}. Sorted by exchange date.`
+      ? `${plural(cards.length, 'group')} · hosting ${orgCount}, member of ${cards.length - orgCount}. Sorted by swap day.`
       : '';
     grid.innerHTML = cards.length ? `<div class="group-grid">${cards.map(card).join('')}</div>` : empty();
   }

@@ -184,7 +184,7 @@ export async function requireMember(gid: string, sub: string): Promise<{ meta: M
 
 export async function requireOrganizer(gid: string, sub: string): Promise<MetaItem> {
   const meta = await loadMeta(gid);
-  if (meta.organizerSub !== sub) throw forbidden('Only the organizer can do that');
+  if (meta.organizerSub !== sub) throw forbidden('Only the host can do that');
   return meta;
 }
 

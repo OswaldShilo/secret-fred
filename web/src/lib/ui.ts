@@ -100,9 +100,9 @@ export function ringSVG(cycleLengths: number[]) {
           y = cy + R * Math.sin(a);
         return `<g class="orn" style="animation-delay:${i * 70}ms;transform-origin:${x.toFixed(1)}px ${y.toFixed(1)}px"><rect x="${(x - 3.5).toFixed(1)}" y="${(y - 15).toFixed(1)}" width="7" height="5" rx="1" fill="#C98A1E"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${big ? 11 : 8}" fill="#F2B33D"/><circle cx="${(x - 3).toFixed(1)}" cy="${(y - 3).toFixed(1)}" r="${big ? 3.5 : 2.5}" fill="#fff" opacity=".55"/></g>`;
       }).join('');
-      return `<svg width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}" role="img" aria-label="A loop of ${n} gift slips, names hidden"><circle cx="${cx}" cy="${cy}" r="${R + 14}" fill="#F2B33D" opacity=".08"/><circle class="ring-loop" style="--len:${len}" cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="#F2B33D" stroke-width="2.5" stroke-dasharray="${len}" transform="rotate(-90 ${cx} ${cy})"/>${orn}</svg>`;
+      return `<svg width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}" role="img" aria-label="Everyone matched in a circle of ${n}, names hidden"><circle cx="${cx}" cy="${cy}" r="${R + 14}" fill="#F2B33D" opacity=".08"/><circle class="ring-loop" style="--len:${len}" cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="#F2B33D" stroke-width="2.5" stroke-dasharray="${len}" transform="rotate(-90 ${cx} ${cy})"/>${orn}</svg>`;
     })
-    .join('')}</div>${cycleLengths.length > 1 ? `<p style="font-size:13px;opacity:.8;text-align:center">Valid draw in ${cycleLengths.length} smaller loops (one big loop wasn't possible with these exclusions).</p>` : ''}`;
+    .join('')}</div>${cycleLengths.length > 1 ? `<p style="font-size:13px;opacity:.8;text-align:center">Everyone is matched in ${cycleLengths.length} smaller circles, because of the don't-pair rules.</p>` : ''}`;
 }
 
 /** Re-attach 3D Fredrick to any .fred3d placeholders that were just rendered. */

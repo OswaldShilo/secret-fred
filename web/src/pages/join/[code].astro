@@ -28,7 +28,7 @@ export function getStaticPaths() {
   const centerPage = (pose: 'stuck' | 'shh', title: string, text: string, action: string) =>
     `<div class="center-page">${fredrick(pose, 170)}<h1>${title}</h1><p class="muted">${text}</p>${action}</div>`;
   const notFound = () =>
-    centerPage('stuck', 'No group with that code', 'Check the 6 letters with your organiser, or scan their QR code.', '<a class="btn btn-red" href="/">Try another code</a>');
+    centerPage('stuck', 'No group with that code', 'Check the 6 letters with your host, or scan their QR code.', '<a class="btn btn-red" href="/">Try another code</a>');
   const locked = (g: CodePreview) =>
     centerPage('shh', 'This group is locked', `${esc(g.organizerName)} closed joining for ${esc(g.name)}. Ask them to unlock it if you were left out.`, '<a class="btn btn-ghost" href="/">Back</a>');
 
@@ -42,10 +42,10 @@ export function getStaticPaths() {
         <h1 id="invH">${esc(g.organizerName)} invited you to <span style="color:var(--gold)">${esc(g.name)}</span></h1>
         <div style="position:relative;align-self:center">${sparkle('-8%', '20%', 18, 0)}${sparkle('96%', '34%', 14, 0.6)}${fred3('Wave', 220, 'wave', 'join')}</div>
         <dl class="facts">
-          <div><dt>Organiser</dt><dd>${esc(g.organizerName)}</dd></div>
+          <div><dt>Host</dt><dd>${esc(g.organizerName)}</dd></div>
           <div><dt>Joined</dt><dd>${esc(joined)}</dd></div>
           <div><dt>Budget</dt><dd>₹${g.budgetInr.toLocaleString('en-IN')}</dd></div>
-          <div><dt>Exchange</dt><dd>${esc(g.exchangeDate)}</dd></div>
+          <div><dt>Swap day</dt><dd>${esc(g.exchangeDate)}</dd></div>
         </dl>
       </section>
       <section class="card split-panel" aria-labelledby="joinH" id="joinPanel">
@@ -73,7 +73,7 @@ export function getStaticPaths() {
       sessionStorage.setItem(
         'sf-toast',
         r.lateJoin
-          ? 'Welcome! You joined after the draw, so Fredrick spliced you into the chain. 1 other slip changed, 0 secrets exposed.'
+          ? 'Welcome! Names were already picked, so Fredrick fitted you in. Only one other match changed.'
           : `Welcome to ${esc(g.name)}! Add a few wishes next.`,
       );
       location.href = '/g/home?gid=' + encodeURIComponent(g.gid) + '#wishlist';

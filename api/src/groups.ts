@@ -117,7 +117,7 @@ async function addMember(gid: string, sub: string, name: string, cityName: strin
   const meta = await loadMeta(gid);
   const existing = await get<MemberItem>(K.member(gid, sub));
   if (existing) return { already: true, gid, lateJoin: false, changedSlips: 0 };
-  if (meta.locked) throw conflict('This group is locked', { locked: true });
+  if (meta.locked) throw conflict('The host has closed this group', { locked: true });
   if (meta.memberCount >= LIMITS.maxMembers) throw conflict('This group is full');
   const now = Date.now();
   const count = meta.memberCount + 1;
@@ -144,7 +144,7 @@ async function addMember(gid: string, sub: string, name: string, cityName: strin
   } catch (e) {
     if (isConditionFailure(e)) {
       const now2 = await loadMeta(gid);
-      if (now2.locked) throw conflict('This group is locked', { locked: true });
+      if (now2.locked) throw conflict('The host has closed this group', { locked: true });
       throw busy();
     }
     throw e;
@@ -240,7 +240,7 @@ async function addExclusion(event: Event) {
   const sub = callerSub(event);
   const gid = param(event, 'gid');
   const meta = await requireOrganizer(gid, sub);
-  if (meta.drawn) throw conflict('Exclusions are locked once the draw is sealed.');
+  if (meta.drawn) throw conflict("Don't-pair rules are fixed once names are picked.");
   const b = parseBody(event);
   const a = str(b.a, 'a', 200);
   const c = str(b.b, 'b', 200);
@@ -265,7 +265,7 @@ async function removeExclusion(event: Event) {
   const sub = callerSub(event);
   const gid = param(event, 'gid');
   const meta = await requireOrganizer(gid, sub);
-  if (meta.drawn) throw conflict('Exclusions are locked once the draw is sealed.');
+  if (meta.drawn) throw conflict("Don't-pair rules are fixed once names are picked.");
   const a = param(event, 'a');
   const b = param(event, 'b');
   try {

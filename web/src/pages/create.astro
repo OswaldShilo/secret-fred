@@ -107,7 +107,7 @@ import { snow } from '../lib/ui';
           <button type="button" data-step="1" aria-label="One more" ${d.size >= MAX ? 'disabled' : ''}>+</button>
         </div>
         ${chips('size', SIZES.map((s) => [String(s), String(s)]), String(d.size))}
-        <p class="muted wiz-note">Counting you. It sets the seats in your lobby and "1 of ${d.size} joined"; more can still join. Between ${MIN} and ${MAX}.</p>`;
+        <p class="muted wiz-note">Counting you. It sets the seats and "1 of ${d.size} joined". More can still join. Between ${MIN} and ${MAX}.</p>`;
     if (n === 3)
       return `<h1 class="wiz-q">How much should each gift cost?</h1>
         ${chips('budget', BUDGETS, d.budget)}
@@ -117,13 +117,13 @@ import { snow } from '../lib/ui';
         ${chips('date', DATES.map((x) => [x, x === 'other' ? 'Other' : x]), d.date)}
         <div class="field" id="dateOtherF" ${d.date === 'other' ? '' : 'hidden'}><label for="wDate">Date</label><input class="input" id="wDate" maxlength="20" value="${esc(d.dateOther)}" placeholder="Sat 2 Jan"></div>`;
     if (n === 5)
-      return `<h1 class="wiz-q">And you're organising it?</h1>
+      return `<h1 class="wiz-q">And you're the host?</h1>
         <div class="wiz-fields">
           <div class="form-grid">
             <div class="field"><label for="wMe">Your name</label><input class="input" id="wMe" maxlength="${LIMITS.personName}" value="${esc(d.me)}" placeholder="e.g. Priya" autocomplete="given-name"></div>
             <div class="field"><label for="wCity">Your city</label><select class="select" id="wCity">${CITIES.map((c) => `<option ${c === d.city ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
           </div>
-          <label class="toggle-row"><span>Include me in the draw</span><input type="checkbox" role="switch" id="wInclude" ${d.includeMe ? 'checked' : ''}><span class="switch" aria-hidden="true"></span></label>
+          <label class="toggle-row"><span>Include me (I get a match too)</span><input type="checkbox" role="switch" id="wInclude" ${d.includeMe ? 'checked' : ''}><span class="switch" aria-hidden="true"></span></label>
         </div>`;
     return `<h1 class="wiz-q">Last step: where should we send your code?</h1>${emailStepHTML("We'll email a one-time code to confirm it's you. No password.")}`;
   }

@@ -8,8 +8,8 @@ import { ICON, snow, sparkle } from '../lib/ui';
   <div class="landing">
     <section class="hero">
       <div class="hero-copy">
-        <h1><span class="h-line">Secret Santa, sorted.</span> <span class="h-line h-red">Even from the organizer.</span></h1>
-        <p class="hero-lead muted">Draw names privately with friends across India. Couples never get each other, a late dropout changes only one slip, and everyone gets a receipt proving the draw was fair.</p>
+        <h1><span class="h-line">Secret Santa, sorted.</span> <span class="h-line h-red">Even from the host.</span></h1>
+        <p class="hero-lead muted">Pick names privately with friends across India. Couples never get each other. Someone drops out? Only one match changes. Everyone gets proof it was fair.</p>
         <form class="card join-card" id="codeForm" autocomplete="off">
           <label class="display join-title" for="codeIn">Join a group</label>
           <div class="join-row">
@@ -17,15 +17,15 @@ import { ICON, snow, sparkle } from '../lib/ui';
             <button class="btn btn-red btn-sm" type="submit">Join</button>
             <a class="btn btn-ghost btn-sm" href="/scan"><Fragment set:html={ICON.camera} /> Scan QR</a>
           </div>
-          <p class="muted join-hint" id="codeHint">Type the 6-letter code from your organizer, or scan their QR.</p>
+          <p class="muted join-hint" id="codeHint">Type the 6-letter code from your host, or scan their QR.</p>
         </form>
         <div class="hero-cta"><a class="btn btn-red" href="/create">Start a group</a><span class="muted">Takes under a minute, free for everyone.</span></div>
       </div>
       <div class="hero-art">
         <Fragment set:html={snow(500, 520, 22) + sparkle('14%', '30%', 22, 0) + sparkle('84%', '16%', 16, 0.5) + sparkle('86%', '72%', 20, 1)} />
         <div class="float-chip chip-1" style="left:5%;top:7%"><span class="mini">S</span>Shilo joined from Kochi</div>
-        <div class="float-chip chip-2" style="right:4%;top:22%"><Fragment set:html={ICON.check} /> Draw sealed</div>
-        <div class="float-chip chip-3" style="left:6%;bottom:7%"><Fragment set:html={ICON.shield} /> Receipt <code>7c60c1bf4f</code></div>
+        <div class="float-chip chip-2" style="right:4%;top:22%"><Fragment set:html={ICON.check} /> Names picked</div>
+        <div class="float-chip chip-3" style="left:6%;bottom:7%"><Fragment set:html={ICON.shield} /> Proof it's fair</div>
         <!-- a still of the 3D model, on screen from the first paint until the model is ready (and the fallback
              for reduced motion / no WebGL); the flat SVG Fredrick isn't shown here -->
         <img class="hero-poster" src="/fredrick/fredrick-poster.webp" width="327" height="353" alt="" fetchpriority="high" decoding="async" />

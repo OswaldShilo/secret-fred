@@ -21,7 +21,7 @@ async function postDraw(event: Event) {
   const gid = param(event, 'gid');
   const meta = await requireOrganizer(gid, sub);
   const st = await loadState(gid);
-  if (st.ids.length < 3) throw badRequest('Add at least 3 people before the draw.');
+  if (st.ids.length < 3) throw badRequest('Add at least 3 people before picking names.');
   const res = runDraw(st.ids, st.exclusions);
   if (!res.ok) {
     const name = (s: string) => st.members.find((m) => m.sub === s)?.name ?? '?';
@@ -136,7 +136,7 @@ export async function spliceJoin(opts: {
     log('late-join', gid, out.changed.length - 1, false);
     return { changedSlips: out.changed.length - 1, fullRedraw: false };
   }
-  if (!out.pairs) throw conflict('No valid draw includes you. Ask the organizer to relax an exclusion.');
+  if (!out.pairs) throw conflict("Fredrick can't fit you in. Ask the host to remove a don't-pair rule.");
   await transact([...joinBase, tx.update(K.meta(gid), { ...metaSet, drawVersion: v + 1 }, { cond: metaCond })]);
   await writeFullDraw({ gid, meta, pairs: out.pairs, oldSlips: st.slips, status: 'updated', expectedVersion: v + 1 });
   log('late-join', gid, all.length, true);

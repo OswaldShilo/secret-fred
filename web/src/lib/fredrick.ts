@@ -13,7 +13,7 @@ export function fredrick(pose?: Pose | string, size?: number, label?: string, rm
   const mit=(x: number,y: number)=>`<ellipse cx="${x}" cy="${y}" rx="12" ry="13" fill="#1F6B4F"/><ellipse cx="${x-3}" cy="${y-4}" rx="4" ry="3" fill="#2E8A66" opacity=".7"/>`;
   const beard=[[80,100,15],[92,116,17],[110,124,19],[128,116,17],[140,100,15],[86,130,13],[110,140,15],[134,130,13],[110,106,20],[98,132,12],[122,132,12]];
   const happy=pose!=='stuck';
-  const labels: Record<string,string>={wave:'Fredrick the Santa waving hello',shh:'Fredrick the Santa holding a finger to his lips',sealed:'Fredrick the Santa holding a sealed envelope',draw:'Fredrick the Santa shaking a brass bowl of name slips',fix:'Fredrick the Santa tying a ribbon between two ornaments',stuck:'Fredrick the Santa scratching his head, puzzled'};
+  const labels: Record<string,string>={wave:'Fredrick the Santa waving hello',shh:'Fredrick the Santa holding a finger to his lips',sealed:'Fredrick the Santa holding a sealed envelope',draw:'Fredrick the Santa shaking a brass bowl of names',fix:'Fredrick the Santa tying a ribbon between two ornaments',stuck:'Fredrick the Santa scratching his head, puzzled'};
   let front='';
   if(pose==='wave'){
     front=sleeve('M66 132 Q50 160 58 184')+cuff(58,186)+mit(58,200)+

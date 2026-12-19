@@ -3,7 +3,7 @@ import { fredrick } from './fredrick';
 import { esc } from './ui';
 
 export const organizersOnly = (organizerName: string, gid: string) =>
-  `<section class="card empty-state">${fredrick('shh', 170)}<h1 style="font-size:30px">Organisers only</h1><p class="muted">Only ${esc(organizerName)} can see this page.</p><a class="btn btn-red" href="/g/home?gid=${encodeURIComponent(gid)}">Go to the overview</a></section>`;
+  `<section class="card empty-state">${fredrick('shh', 170)}<h1 style="font-size:30px">Hosts only</h1><p class="muted">Only ${esc(organizerName)}, the host, can see this page.</p><a class="btn btn-red" href="/g/home?gid=${encodeURIComponent(gid)}">Go to the overview</a></section>`;
 
 export const errorView = (msg: string) =>
   `<section class="card empty-state">${fredrick('stuck', 160)}<h1 style="font-size:30px">Something's off</h1><p class="muted">${esc(msg)}</p><a class="btn btn-red" href="/groups">My groups</a></section>`;
