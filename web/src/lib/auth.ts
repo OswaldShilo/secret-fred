@@ -1,10 +1,12 @@
 // Amazon Cognito sign-in: choice-based USER_AUTH with EMAIL_OTP (one-time code by email, sent via SES),
-// plus USER_PASSWORD_AUTH as a demo fallback. Tokens live in sessionStorage (cleared when the tab closes).
+// plus USER_PASSWORD_AUTH as a demo fallback. Tokens live in localStorage under one fixed key, so every tab
+// and every origin (127.0.0.1, the CloudFront URL) behaves the same; Sign out clears them.
 // The AWS SDK is imported lazily, so pages that only need a token never download it.
 import type {
   AuthenticationResultType,
   CognitoIdentityProviderClient,
 } from '@aws-sdk/client-cognito-identity-provider';
+import { safeNext as safeNextPath } from './route';
 
 const KEY = 'sf-session-v1';
 const FLOW = 'sf-signin-flow';
@@ -21,21 +23,45 @@ export interface Session {
 
 /* ---------- session storage ---------- */
 
-export function loadSession(): Session | null {
+function store(): Storage | null {
   try {
-    const s = JSON.parse(sessionStorage.getItem(KEY) || 'null') as Session | null;
-    return s && s.idToken ? s : null;
+    return localStorage;
   } catch {
     return null;
   }
 }
+let memory: Session | null = null; // storage blocked: signed in for this page only
+
+export function loadSession(): Session | null {
+  try {
+    const st = store();
+    let raw = st?.getItem(KEY) ?? null;
+    if (!raw) {
+      // Sessions from before the move to localStorage lived in this tab's sessionStorage.
+      raw = sessionStorage.getItem(KEY);
+      if (raw) {
+        st?.setItem(KEY, raw);
+        sessionStorage.removeItem(KEY);
+      }
+    }
+    const s = raw ? (JSON.parse(raw) as Session | null) : memory;
+    return s && s.idToken ? s : null;
+  } catch {
+    return memory;
+  }
+}
 
 export function saveSession(s: Session | null) {
+  memory = s;
   try {
-    if (s) sessionStorage.setItem(KEY, JSON.stringify(s));
-    else sessionStorage.removeItem(KEY);
+    const st = store();
+    if (s) st?.setItem(KEY, JSON.stringify(s));
+    else {
+      st?.removeItem(KEY);
+      sessionStorage.removeItem(KEY);
+    }
   } catch {
-    /* storage blocked: stays signed in for this page only */
+    /* storage blocked: `memory` keeps this page signed in */
   }
 }
 
@@ -97,8 +123,9 @@ export const currentUser = () => {
 };
 
 export function goSignIn() {
-  const next = location.pathname + location.search;
-  location.href = '/signin?next=' + encodeURIComponent(next);
+  if (location.pathname.startsWith('/signin')) return; // already there: no ?next=/signin loop
+  const next = safeNextPath(location.pathname + location.search + location.hash);
+  location.href = '/signin' + (next ? '?next=' + encodeURIComponent(next) : '');
 }
 
 /** Call at the top of pages that need an account. Returns false (and redirects) when signed out. */
@@ -141,6 +168,7 @@ async function sdk() {
 interface Flow {
   email: string;
   mode: 'signup' | 'otp';
+  /** EMAIL_OTP: the challenge session. signup: SignUp's session, which ConfirmSignUp turns into a sign-in. */
   session?: string;
 }
 const saveFlow = (f: Flow | null) => (f ? sessionStorage.setItem(FLOW, JSON.stringify(f)) : sessionStorage.removeItem(FLOW));
@@ -210,14 +238,14 @@ export async function startEmailSignIn(rawEmail: string): Promise<Flow> {
   const { client, SignUpCommand, ResendConfirmationCodeCommand } = await sdk();
   let flow: Flow;
   try {
-    await client.send(
+    const up = await client.send(
       new SignUpCommand({
         ClientId: env.PUBLIC_USER_POOL_CLIENT_ID,
         Username: email,
         UserAttributes: [{ Name: 'email', Value: email }],
       }),
     );
-    flow = { email, mode: 'signup' };
+    flow = { email, mode: 'signup', session: up.Session };
   } catch (e) {
     if (errName(e) !== 'UsernameExistsException') throw e;
     try {
@@ -240,7 +268,14 @@ export async function submitCode(code: string): Promise<Session> {
   let result: AuthenticationResultType | undefined;
   if (flow.mode === 'signup') {
     const c = await client.send(
-      new ConfirmSignUpCommand({ ClientId: env.PUBLIC_USER_POOL_CLIENT_ID, Username: flow.email, ConfirmationCode: code.trim() }),
+      new ConfirmSignUpCommand({
+        ClientId: env.PUBLIC_USER_POOL_CLIENT_ID,
+        Username: flow.email,
+        ConfirmationCode: code.trim(),
+        // Without SignUp's session Cognito returns no auto-sign-in session, and the person would need a
+        // second code (it looked like being sent back to the sign-in form).
+        ...(flow.session ? { Session: flow.session } : {}),
+      }),
     );
     if (c.Session) {
       // Sign in straight after confirming, with no second code.
@@ -331,8 +366,4 @@ export function localDevSignIn(rawEmail: string): Session {
   return s;
 }
 
-/** Only follow same-site relative paths after sign-in. */
-export function safeNext(raw: string | null): string {
-  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) return '/';
-  return raw;
-}
+export const hasSession = () => !!loadSession();

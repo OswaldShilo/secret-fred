@@ -1,10 +1,11 @@
 ---
-// Sign in: email -> one-time code (Amazon Cognito EMAIL_OTP via SES) -> back to ?next=.
+// Sign in: email -> one-time code (Amazon Cognito EMAIL_OTP) -> ?next=, else /groups (or /create with no groups).
+// Already signed in? Redirect straight away: this page never shows the form to a signed-in person.
 import Base from '../layouts/Base.astro';
 import Fredrick3D from '../components/Fredrick3D.astro';
 ---
 <Base title="Sign in · Secret Fredrick" three>
-  <div class="bare-page"><div class="bare">
+  <div class="bare-page"><div class="bare" id="signinBox">
     <div class="center">
       <Fredrick3D anim="Shh" size={170} fallback="shh" id="signin" />
       <h1 id="title">Sign in</h1>
@@ -43,11 +44,16 @@ import Fredrick3D from '../components/Fredrick3D.astro';
   </div></div>
 </Base>
 <script>
-  import { authMessage, localAuthEnabled, localDevSignIn, passwordSignIn, pendingFlow, resendCode, safeNext, startEmailSignIn, submitCode } from '../lib/auth';
+  import { authMessage, hasSession, localAuthEnabled, localDevSignIn, passwordSignIn, pendingFlow, resendCode, startEmailSignIn, submitCode } from '../lib/auth';
+  import { goAfterSignIn } from '../lib/groups';
   import { ICON, esc, toast } from '../lib/ui';
 
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-  const next = safeNext(new URLSearchParams(location.search).get('next'));
+  const next = new URLSearchParams(location.search).get('next');
+  if (hasSession()) {
+    $('signinBox').innerHTML = `<p class="muted" style="text-align:center">You're signed in. Taking you to your groups…</p>`;
+    goAfterSignIn(next);
+  }
   const msg = $('msg');
   const forms = { email: $<HTMLFormElement>('emailForm'), code: $<HTMLFormElement>('codeForm'), pw: $<HTMLFormElement>('pwForm') };
 
@@ -82,9 +88,10 @@ import Fredrick3D from '../components/Fredrick3D.astro';
     }
   }
 
-  const done = () => {
+  // Tokens are saved by submitCode()/passwordSignIn() before this runs; goAfterSignIn() checks that too.
+  const done = async () => {
     sessionStorage.setItem('sf-toast', "You're signed in.");
-    location.href = next;
+    await goAfterSignIn(next);
   };
 
   forms.email.addEventListener('submit', (e) => {
@@ -98,14 +105,14 @@ import Fredrick3D from '../components/Fredrick3D.astro';
     e.preventDefault();
     busy(forms.code, async () => {
       await submitCode($<HTMLInputElement>('code').value);
-      done();
+      await done();
     });
   });
   forms.pw.addEventListener('submit', (e) => {
     e.preventDefault();
     busy(forms.pw, async () => {
       await passwordSignIn($<HTMLInputElement>('pwEmail').value, $<HTMLInputElement>('pw').value);
-      done();
+      await done();
     });
   });
   $('resend').addEventListener('click', () =>

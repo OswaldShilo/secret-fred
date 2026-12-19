@@ -186,6 +186,14 @@ describe('access rules', () => {
     expect((await call('GET /codes/{code}', { params: { code: 'nope' } })).status).toBe(404);
   });
 
+  it('a person can never be kept apart from themselves (400, nothing stored)', async () => {
+    const { gid } = await setupGroup(3);
+    const r = await call('POST /groups/{gid}/exclusions', { sub: ORG, params: { gid }, body: { a: 'sub-aditi', b: 'sub-aditi' } });
+    expect(r.status).toBe(400);
+    expect(r.body.error).toMatch(/two different people/);
+    expect(db.prefix(`GROUP#${gid}`, 'EXCL#')).toHaveLength(0);
+  });
+
   it('exclusions are 409 after the draw', async () => {
     const { gid } = await setupGroup();
     await call('POST /groups/{gid}/draw', { sub: ORG, params: { gid } });
@@ -312,7 +320,12 @@ describe('draw, dropout and late join', () => {
 
   it('the organizer cannot be removed, and the draw needs 3 people', async () => {
     const { gid } = await setupGroup(1);
-    expect((await call('POST /groups/{gid}/draw', { sub: ORG, params: { gid } })).status).toBe(400);
+    const d = await call('POST /groups/{gid}/draw', { sub: ORG, params: { gid } });
+    expect(d.status).toBe(400);
+    expect(d.body.error).toMatch(/at least 3/);
+    expect(db.prefix(`GROUP#${gid}`, 'SLIP#')).toHaveLength(0);
+    await call('POST /groups/{gid}/join', { sub: 'sub-x', params: { gid }, body: { name: 'X', city: 'Pune' } });
+    expect((await call('POST /groups/{gid}/draw', { sub: ORG, params: { gid } })).body.ok).toBe(true); // 3 is enough
     expect((await call('DELETE /groups/{gid}/members/{sub}', { sub: ORG, params: { gid, sub: ORG } })).status).toBe(400);
   });
 
