@@ -56,7 +56,8 @@ export function toast(msg: string, icon?: string) {
   if (!host) return;
   const t = document.createElement('div');
   t.className = 'toast';
-  t.innerHTML = `<span class="dot">${icon || ICON.check}</span><span>${msg}</span>`;
+  const face = '<img src="/brand/fredrick-face.svg" width="22" height="22" alt="">';
+  t.innerHTML = `<span class="dot${icon ? '' : ' face'}">${icon || face}</span><span>${msg}</span>`;
   host.appendChild(t);
   setTimeout(() => {
     t.classList.add('out');
