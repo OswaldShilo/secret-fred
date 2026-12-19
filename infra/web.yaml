@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >
   Secret Fredrick web hosting (stack "secret-fredrick-web"): CloudFront (HTTPS) in front of one
-  EC2 t4g.micro running Nginx with the static Astro build. Only CloudFront can reach the instance
+  EC2 t4g.small running Nginx with the static Astro build. Only CloudFront can reach the instance
   (port 80, CloudFront origin-facing prefix list); there is no SSH. Releases arrive as a tarball in
   the private artifact bucket and are switched in by SSM Run Command (scripts/deploy-web.sh).
 
@@ -22,7 +22,7 @@ Parameters:
     Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
   InstanceType:
     Type: String
-    Default: t4g.micro
+    Default: t4g.small
     AllowedValues: [t4g.nano, t4g.micro, t4g.small]
   ScriptHashes:
     Type: String
