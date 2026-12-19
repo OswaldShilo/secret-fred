@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >
   Secret Fredrick web hosting (stack "secret-fredrick-web"): CloudFront (HTTPS) in front of one
-  EC2 t4g.small running Nginx with the static Astro build. Only CloudFront can reach the instance
+  EC2 t4g.micro running Nginx with the static Astro build. Only CloudFront can reach the instance
   (port 80, CloudFront origin-facing prefix list); there is no SSH. Releases arrive as a tarball in
   the private artifact bucket and are switched in by SSM Run Command (scripts/deploy-web.sh).
 
@@ -18,11 +18,16 @@ Parameters:
     AllowedPattern: '^pl-[a-z0-9]+$'
     Description: ID of the managed prefix list com.amazonaws.global.cloudfront.origin-facing in this region.
   AmiId:
-    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
-    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+    # Pinned on purpose. It used to be the SSM pointer /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-
+    # default-arm64, which re-resolves on every stack update: when AWS published a newer AMI, a CSP-only update
+    # replaced the instance. Change it deliberately (and expect a replacement); scripts/changeset-guard.mjs
+    # stops any update that would replace the instance unless ALLOW_REPLACEMENT=1.
+    Type: AWS::EC2::Image::Id
+    Default: ami-07cfc74a73ccd946d
+    Description: Amazon Linux 2023 arm64 (kernel default) AMI for the origin instance; the one it runs today.
   InstanceType:
     Type: String
-    Default: t4g.small
+    Default: t4g.micro
     AllowedValues: [t4g.nano, t4g.micro, t4g.small]
   ScriptHashes:
     Type: String

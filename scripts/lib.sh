@@ -65,3 +65,31 @@ sam_cli() {
   elif [ -x "$HOME/.sv/Scripts/sam.exe" ]; then "$HOME/.sv/Scripts/sam.exe" "$@"
   else die "SAM CLI not found. Install it or set SAM=/path/to/sam"; fi
 }
+
+# guarded_execute <stack> <change set name or ARN> <wait: stack-update-complete | stack-create-complete>
+# Every web-stack change goes through a change set. It is reviewed by scripts/changeset-guard.mjs and
+# executed only if nothing would be replaced or deleted (a stack update once replaced the EC2 instance
+# because the AMI moved). Blocked change sets are deleted unexecuted. ALLOW_REPLACEMENT=1 overrides,
+# and is only for after the owner has agreed to the replacement.
+guarded_execute() {
+  local stack=$1 cs=$2 wait=$3 reason rc=0
+  if ! aws cloudformation wait change-set-create-complete --region "$REGION" --stack-name "$stack" --change-set-name "$cs" 2>/dev/null; then
+    reason=$(aws cloudformation describe-change-set --region "$REGION" --stack-name "$stack" --change-set-name "$cs" --query StatusReason --output text)
+    aws cloudformation delete-change-set --region "$REGION" --stack-name "$stack" --change-set-name "$cs" >/dev/null 2>&1 || true
+    case "$reason" in
+      *"didn't contain changes"* | *"No updates are to be performed"*) echo "  no changes to $stack"; return 0 ;;
+      *) die "the change set for $stack failed: $reason" ;;
+    esac
+  fi
+  aws cloudformation describe-change-set --region "$REGION" --stack-name "$stack" --change-set-name "$cs" --output json >"$TMPD/changeset.json"
+  echo "  change set for $stack:"
+  node scripts/changeset-guard.mjs "$TMPD/changeset.json" || rc=$?
+  if [ "$rc" -eq 3 ] && [ "${ALLOW_REPLACEMENT:-}" = 1 ]; then
+    echo "  ALLOW_REPLACEMENT=1: going ahead with the replacement/deletion listed above"
+  elif [ "$rc" -ne 0 ]; then
+    aws cloudformation delete-change-set --region "$REGION" --stack-name "$stack" --change-set-name "$cs" >/dev/null 2>&1 || true
+    die "stack update for $stack aborted by the change-set guard (nothing changed; the change set was deleted)"
+  fi
+  aws cloudformation execute-change-set --region "$REGION" --stack-name "$stack" --change-set-name "$cs"
+  aws cloudformation wait "$wait" --region "$REGION" --stack-name "$stack"
+}
