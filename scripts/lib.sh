@@ -9,7 +9,8 @@ cd "$ROOT"
 REGION="${AWS_REGION:-ap-south-1}"
 API_STACK="${API_STACK:-secret-fredrick}"
 WEB_STACK="${WEB_STACK:-secret-fredrick-web}"
-TMPD="$ROOT/.deploy"
+# Relative on purpose: on Windows, aws.exe cannot read Git Bash paths like /d/... (scripts run from $ROOT).
+TMPD=".deploy"
 mkdir -p "$TMPD"
 
 log() { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }

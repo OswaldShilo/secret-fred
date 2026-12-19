@@ -11,6 +11,7 @@ SITE=$(stack_output "$WEB_STACK" SiteUrl)
 log "Rolling back"
 ssm_run "$INSTANCE" "secret-fredrick web rollback" deploy/remote/rollback.sh "${1:-}"
 aws cloudfront create-invalidation --distribution-id "$DIST" --paths '/*' --query 'Invalidation.[Id,Status]' --output text
-CODE=$(curl -s -o /dev/null -w '%{http_code}' "$SITE/")
+# no -o /dev/null: with path conversion off, Windows curl can't open it
+CODE=$(curl -s -w '\n%{http_code}' "$SITE/" | tail -n 1)
 [ "$CODE" = 200 ] || die "$SITE/ returned $CODE"
 echo "200 OK, live release: $(curl -s "$SITE/release.txt?rb=$(date +%s)")"

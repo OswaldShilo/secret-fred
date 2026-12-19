@@ -26,8 +26,7 @@ aws sesv2 list-email-identities --region ap-south-1 \
 aws sesv2 delete-email-identity --region ap-south-1 --email-identity friend@example.com
 ```
 
-Verified so far: `oswaldshiloo@gmail.com`, `oswald@thinkroot.in`. `roycenirangeorge007@gmail.com` is pending
-until Royce clicks the link.
+Verified so far: `oswaldshiloo@gmail.com`, `oswald@thinkroot.in`, `roycenirangeorge007@gmail.com`.
 
 Verifying a tester only lets SES deliver **to** them. It does not let anyone send **as** them.
 

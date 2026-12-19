@@ -34,8 +34,9 @@ flowchart LR
   end
 ```
 
-- **CloudFront** terminates HTTPS. HTML uses `CachingDisabled`, so a new release is live as soon as the
-  symlink switches. `/_astro/*`, `/fredrick/*` and `/vendor/*` use `CachingOptimized`. Compression is on,
+- **CloudFront** terminates HTTPS. HTML uses a custom no-cache policy (TTL 0, so a new release is live as
+  soon as the symlink switches). The managed `CachingDisabled` policy is not used because it also turns off
+  CloudFront compression; HTML would then go out uncompressed (47 KB instead of about 12 KB). `/_astro/*`, `/fredrick/*` and `/vendor/*` use `CachingOptimized`. Compression is on,
   plain HTTP redirects to HTTPS, and the price class is `PriceClass_200`, which includes the Indian edge
   locations (`PriceClass_100` doesn't).
 - **Response headers policy:** HSTS (2 years), `X-Content-Type-Options`, `Referrer-Policy`,
@@ -43,7 +44,8 @@ flowchart LR
   - `script-src 'self'` plus the sha256 hashes of the build's few inline scripts.
     `scripts/csp-hashes.mjs` computes them and `deploy-web.sh` keeps them in step.
   - `connect-src` allows the API Gateway URL, `cognito-idp.ap-south-1.amazonaws.com` and `blob:`.
-  - Google Fonts in `style-src` and `font-src`.
+  - Google Fonts in `style-src` and `font-src`. The fonts are now self-hosted (see "Performance"), so this
+    allowance is unused and can be dropped.
   - `blob:` in `img-src` and `worker-src` for three.js.
 - **EC2:** there is no key pair and no port 22.
   - Inbound: only port 80, only from the `com.amazonaws.global.cloudfront.origin-facing` managed prefix list.
@@ -181,6 +183,25 @@ not apply. These are monthly figures at the time of writing:
 
 To stop paying for hosting between demos, tear down the web stack (below) and redeploy it later. That
 takes about 10 minutes, and you get a new CloudFront URL unless you use a custom domain.
+
+## Performance (Lighthouse mobile, landing page)
+
+| Change | Performance |
+|---|---|
+| First deploy | 63 (FCP 3.4 s, TBT 830 ms) |
+| Self-hosted Fredoka and Inter (same variable fonts, same family names, preloaded) and inlined CSS: nothing render-blocking | |
+| 3D Fredrick starts after `load` when the page is idle; shaders compile with `compileAsync`; render pixel ratio capped at 1.5 | 81–83 |
+| HTML compressed at CloudFront (custom no-cache policy instead of `CachingDisabled`) | 83–87 |
+| Start-up steps yield to the main thread between import, parse, create and compile | **83–87, median 85** over 5 runs |
+
+Accessibility, Best Practices and SEO are all 100. The blocking time that remains is mostly the one-time
+evaluation of `three.module.min.js` (about 300 ms at Lighthouse's 4× CPU throttle) and Lighthouse's own
+injected scripts. Headless Chrome also renders WebGL in software (SwiftShader), so real phones do better.
+Re-run it with:
+
+```bash
+npx lighthouse https://<SiteUrl>/ --form-factor=mobile --only-categories=performance --chrome-flags="--headless=new"
+```
 
 ## Teardown
 

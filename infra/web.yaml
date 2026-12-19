@@ -178,10 +178,8 @@ Resources:
           }
 
           http {
+            # AL2023's mime.types already maps .glb to model/gltf-binary.
             include /etc/nginx/mime.types;
-            types {
-              model/gltf-binary glb;
-            }
             default_type application/octet-stream;
             log_format main '$http_x_forwarded_for [$time_local] "$request" $status $body_bytes_sent "$http_user_agent"';
             access_log /var/log/nginx/access.log main;
@@ -189,6 +187,7 @@ Resources:
             tcp_nopush on;
             keepalive_timeout 65;
             server_tokens off;
+            types_hash_max_size 4096;
 
             # CloudFront sends "Via", and nginx skips gzip for proxied requests unless gzip_proxied says otherwise.
             # CloudFront compresses HTML/JS/CSS itself but not model/gltf-binary, so nginx gzips the GLB.
@@ -310,6 +309,25 @@ Resources:
           Items:
             - { Header: Permissions-Policy, Value: 'camera=(self), microphone=(), geolocation=()', Override: true }
 
+  # HTML: never served from the edge cache (TTL 0 and nginx sends no-cache), but unlike the managed
+  # CachingDisabled policy this one lets CloudFront gzip/brotli the response (that needs the
+  # Accept-Encoding settings, which CachingDisabled turns off).
+  HtmlCachePolicy:
+    Type: AWS::CloudFront::CachePolicy
+    Properties:
+      CachePolicyConfig:
+        Name: !Sub ${AWS::StackName}-html-no-cache
+        Comment: No edge caching, but compressed
+        MinTTL: 0
+        DefaultTTL: 0
+        MaxTTL: 1
+        ParametersInCacheKeyAndForwardedToOrigin:
+          EnableAcceptEncodingGzip: true
+          EnableAcceptEncodingBrotli: true
+          HeadersConfig: { HeaderBehavior: none }
+          CookiesConfig: { CookieBehavior: none }
+          QueryStringsConfig: { QueryStringBehavior: none }
+
   Distribution:
     Type: AWS::CloudFront::Distribution
     Properties:
@@ -343,7 +361,7 @@ Resources:
           AllowedMethods: [GET, HEAD]
           CachedMethods: [GET, HEAD]
           Compress: true
-          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # Managed-CachingDisabled
+          CachePolicyId: !Ref HtmlCachePolicy
           ResponseHeadersPolicyId: !Ref SecurityHeaders
         CacheBehaviors:
           - PathPattern: /_astro/*

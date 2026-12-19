@@ -20,7 +20,8 @@ function joinShell() {
 
 export default defineConfig({
   output: 'static',
-  build: { format: 'directory' },
+  // CSS is inlined: one less render-blocking request on the first visit (CSP allows inline styles).
+  build: { format: 'directory', inlineStylesheets: 'always' },
   // .env lives at the repo root (see .env.example)
   vite: { plugins: [joinShell()], envDir: '..' },
   devToolbar: { enabled: false },

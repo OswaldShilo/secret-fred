@@ -146,10 +146,11 @@ Resources:
     Type: AWS::Serverless::HttpApi
     Properties:
       CorsConfiguration:
-        AllowOrigins: !If
-          - IsDev
-          - [!Ref SiteUrl, 'http://127.0.0.1:4321', 'http://localhost:4321']
-          - [!Ref SiteUrl]
+        # Per-item !If: SAM mistranslates an !If around the whole list (it replaces the CORS block).
+        AllowOrigins:
+          - !Ref SiteUrl
+          - !If [IsDev, 'http://127.0.0.1:4321', !Ref AWS::NoValue]
+          - !If [IsDev, 'http://localhost:4321', !Ref AWS::NoValue]
         AllowHeaders: [authorization, content-type]
         AllowMethods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
         MaxAge: 600

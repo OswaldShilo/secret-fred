@@ -3,12 +3,14 @@
 // Falls back to the SVG Fredrick already in the slot for reduced motion, no WebGL, or a load error.
 //
 // Markup: <div class="fred3d" data-anim="Wave" data-key="hero" [data-frame="1.3"]>…svg…</div>
-// API:    window.SF3D.hydrate()            attach to any new .fred3d slots
+// API:    window.SF3D.hydrate()            attach to any new .fred3d slots (after the idle start)
 //         window.SF3D.play(key, clip)      switch a slot's clip (crossfades)
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const ONE_SHOT = new Set(['WalkIn', 'Peek', 'Celebrate']); // play once, then settle into Idle
 const FADE = 0.18; // seconds
 let T, gltfP, running = false, failed = false;
+// Give the browser a turn between the heavy start-up steps, so taps and paints never wait behind one long task.
+const yieldToMain = () => new Promise((r) => setTimeout(r, 0));
 const inst = new Map();
 const visible = new WeakMap();
 
@@ -24,9 +26,16 @@ function webglOk() {
 async function load() {
   if (!gltfP)
     gltfP = (async () => {
+      const glb = fetch('/fredrick/Fredrick-v2.glb').then((r) => {
+        if (!r.ok) throw new Error('Fredrick-v2.glb: HTTP ' + r.status);
+        return r.arrayBuffer();
+      });
       T = await import('three');
+      await yieldToMain();
       const { GLTFLoader } = await import('/vendor/addons/loaders/GLTFLoader.js');
-      return await new GLTFLoader().loadAsync('/fredrick/Fredrick-v2.glb');
+      const buf = await glb;
+      await yieldToMain();
+      return await new GLTFLoader().parseAsync(buf, '/fredrick/');
     })();
   return gltfP;
 }
@@ -51,7 +60,7 @@ function create(g) {
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+  renderer.setPixelRatio(Math.min(1.5, devicePixelRatio)); // 1.5: looks the same on phones, ~half the pixels of 2
   renderer.outputColorSpace = T.SRGBColorSpace;
   const scene = new T.Scene(),
     root = g.scene.clone(true);
@@ -248,6 +257,8 @@ async function attach(el) {
   const key = el.dataset.key;
   let it = inst.get(key);
   if (!it) {
+    await yieldToMain();
+    if (!el.isConnected) return;
     try {
       it = create(g);
     } catch (e) {
@@ -262,6 +273,19 @@ async function attach(el) {
   setAnim(it, el.dataset.anim || 'Idle');
   it.w = 0;
   fit(it, el);
+  if (!it.compiled) {
+    // Compile the shaders off the main thread where the GPU driver allows (KHR_parallel_shader_compile),
+    // so the first frame isn't one long blocking task. The SVG Fredrick stays visible meanwhile.
+    it.compiled = true;
+    await yieldToMain();
+    try {
+      await it.renderer.compileAsync(it.scene, it.cam);
+    } catch (e) {
+      /* older drivers: the first draw compiles them instead */
+    }
+    await yieldToMain();
+    if (!el.isConnected) return;
+  }
   draw(it);
   el.classList.add('ready');
   kick();
@@ -296,7 +320,17 @@ function play(key, clip) {
   }
 }
 
-window.SF3D = { hydrate, play };
-if (window.__sf3dPending) hydrate();
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hydrate);
-else hydrate();
+let started = false;
+// Pages call SF3D.hydrate() after rendering new slots; before the idle start that's a no-op (the start scans them all).
+window.SF3D = { hydrate: () => started && hydrate(), play };
+// He's decoration: start once the page has loaded and the main thread is idle, so three.js and the GLB
+// never compete with the first paint or the first tap. Until then the SVG Fredrick is on screen.
+function whenIdle(fn) {
+  const go = () => ('requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 2000 }) : setTimeout(fn, 200));
+  if (document.readyState === 'complete') go();
+  else addEventListener('load', go, { once: true });
+}
+whenIdle(() => {
+  started = true;
+  hydrate();
+});

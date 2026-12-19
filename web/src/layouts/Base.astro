@@ -1,5 +1,8 @@
 ---
+import '../styles/fonts.css';
 import '../styles/brand.css';
+import fredokaLatin from '@fontsource-variable/fredoka/files/fredoka-latin-wght-normal.woff2?url';
+import interLatin from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
 import TopBar from '../components/TopBar.astro';
 import Toasts from '../components/Toasts.astro';
 
@@ -25,9 +28,8 @@ const {
     <meta name="theme-color" content="#1F4D3A" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     {three && <script is:inline type="importmap">{"imports":{"three":"/vendor/three.module.min.js"}}</script>}
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="preload" href={fredokaLatin} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={interLatin} as="font" type="font/woff2" crossorigin />
   </head>
   <body>
     <TopBar />

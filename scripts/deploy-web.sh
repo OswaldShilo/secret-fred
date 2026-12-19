@@ -46,7 +46,7 @@ fi
 
 log "Uploading release $TS"
 tar -C web/dist -czf "$TMPD/site.tgz" .
-aws s3 cp "$TMPD/site.tgz" "s3://$BUCKET/releases/$TS/site.tgz" --region "$REGION" --only-show-errors
+aws s3 cp .deploy/site.tgz "s3://$BUCKET/releases/$TS/site.tgz" --region "$REGION" --only-show-errors
 aws s3 cp deploy/nginx.conf "s3://$BUCKET/releases/$TS/nginx.conf" --region "$REGION" --only-show-errors
 echo "s3://$BUCKET/releases/$TS/ ($(du -h "$TMPD/site.tgz" | cut -f1))"
 
@@ -59,7 +59,8 @@ log "CloudFront invalidation"
 aws cloudfront create-invalidation --distribution-id "$DIST" --paths '/*' --query 'Invalidation.[Id,Status]' --output text
 
 log "Checking $SITE"
-CODE=$(curl -s -o /dev/null -w '%{http_code}' "$SITE/")
+# no -o /dev/null: with path conversion off, Windows curl can't open it
+CODE=$(curl -s -w '\n%{http_code}' "$SITE/" | tail -n 1)
 [ "$CODE" = 200 ] || die "$SITE/ returned $CODE"
 LIVE=$(curl -s "$SITE/release.txt?ts=$TS" | tr -d '\r\n')
 [ "$LIVE" = "$TS" ] || die "$SITE is serving release '$LIVE', expected $TS"
