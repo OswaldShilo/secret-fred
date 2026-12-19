@@ -309,16 +309,19 @@ import { loadingView } from '../../lib/views';
     if (!(await requireAuth())) return;
     if (!gid) {
       root.innerHTML = errorView('This link is missing its group.');
+      hydrate3D();
       return;
     }
     try {
       await reload();
     } catch (e) {
       root.innerHTML = errorView((e as Error).message);
+      hydrate3D();
       return;
     }
     if (!L.isOrganizer) {
       root.innerHTML = organizersOnly(L.group.organizerName, gid);
+      hydrate3D();
       return;
     }
     document.title = `${L.group.name} · Secret Fredrick`;

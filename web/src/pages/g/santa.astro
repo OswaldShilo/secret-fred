@@ -160,6 +160,7 @@ import { loadingView } from '../../lib/views';
       L = await api<Lobby>('GET', `/groups/${q}/lobby`);
     } catch (e) {
       root.innerHTML = errorView((e as Error).message);
+      hydrate3D();
       return;
     }
     document.title = `My Santa match · ${L.group.name} · Secret Fredrick`;
