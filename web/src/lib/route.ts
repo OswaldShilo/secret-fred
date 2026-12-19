@@ -32,3 +32,14 @@ export async function finishSignIn({ next, hasSession, countGroups, go }: Finish
   go(dest);
   return dest;
 }
+
+/** The sign-in URL for a protected page: carries the page as ?next= when it is a safe same-origin path. */
+export function signInUrl(path: string): string {
+  const next = safeNext(path);
+  return '/signin' + (next ? '?next=' + encodeURIComponent(next) : '');
+}
+
+/** /join for someone already in the group (member or host): its overview, else null (show the invite). */
+export function memberRedirect(myGroups: { gid: string }[], gid: string): string | null {
+  return myGroups.some((x) => x.gid === gid) ? '/g/home?gid=' + encodeURIComponent(gid) : null;
+}

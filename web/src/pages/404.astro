@@ -1,10 +1,10 @@
 ---
 import Base from '../layouts/Base.astro';
-import FredrickSvg from '../components/FredrickSvg.astro';
+import Fredrick3D from '../components/Fredrick3D.astro';
 ---
-<Base title="Not found · Secret Fredrick">
+<Base title="Not found · Secret Fredrick" three>
   <div class="center-page">
-    <FredrickSvg pose="stuck" size={170} />
+    <Fredrick3D anim="Wave" size={200} fallback="stuck" id="nf" />
     <h1>Fredrick can't find that page</h1>
     <p class="muted">Check the link with whoever sent it, or start from the home page.</p>
     <a class="btn btn-red" href="/">Back home</a>
