@@ -137,6 +137,7 @@ jobs:
       # script's stdout/stderr and fails unless the status is Success. release.sh only switches the
       # "current" symlink after the release unpacked and nginx -t passed.
       - name: Switch the origin to the release (SSM Run Command)
+        id: release
         run: |
           . scripts/lib.sh
           ssm_run "$INSTANCE_ID" "secret-fredrick web $RELEASE (CI)" deploy/remote/release.sh "$ARTIFACT_BUCKET" "$RELEASE" "$AWS_REGION"
@@ -162,15 +163,18 @@ jobs:
           echo "::error::$SITE_URL is not serving build $SHA"
           exit 1
 
-      # Only after a failed health check: by then release.sh has switched "current" to this release, so
-      # rollback.sh (no argument) points it back at the release before it.
+      # After a failed switch or a failed health check. release.sh may or may not have switched "current"
+      # to this release (it switches near its end), so rollback.sh --if-current only acts when this
+      # release is live, pointing "current" back at the release before it; otherwise it changes nothing.
       - name: Roll back to the previous release
-        if: failure() && steps.health.outcome == 'failure'
+        if: failure() && (steps.release.outcome == 'failure' || steps.health.outcome == 'failure')
         run: |
           . scripts/lib.sh
-          ssm_run "$INSTANCE_ID" "secret-fredrick web rollback from $RELEASE (CI)" deploy/remote/rollback.sh
+          ssm_run "$INSTANCE_ID" "secret-fredrick web rollback from $RELEASE (CI)" deploy/remote/rollback.sh --if-current "$RELEASE"
           aws cloudfront create-invalidation --distribution-id "$CF_DISTRIBUTION_ID" --paths '/*' \
             --query 'Invalidation.[Id,Status]' --output text
-          CODE=$(curl -s --max-time 15 -o /dev/null -w '%{http_code}' "$SITE_URL/" || true)
-          echo "::error::Release $RELEASE failed the health check and was rolled back. $SITE_URL/ now returns $CODE."
+          CODE=$(curl -s --max-time 15 -o "$RUNNER_TEMP/live.html" -w '%{http_code}' "$SITE_URL/" || true)
+          LIVE=$(grep -o '<meta name="build" content="[^"]*">' "$RUNNER_TEMP/live.html" 2>/dev/null || echo 'no build meta tag')
+          echo "live now: HTTP $CODE, $LIVE"
+          echo "::error::Deploy of $RELEASE failed (see the step above). $SITE_URL/ returns $CODE with $LIVE."
           exit 1
