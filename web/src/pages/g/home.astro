@@ -13,7 +13,8 @@ import { loadingView } from '../../lib/views';
 </App>
 <script>
   import { LIMITS } from '@secret-fredrick/shared';
-  import { api, gidFromUrl, siteOrigin, type Lobby, type Receipt } from '../../lib/api';
+  import { api, gidFromUrl, type Lobby, type Receipt } from '../../lib/api';
+  import { inviteMessage, joinLink as joinLinkFor } from '../../lib/invite';
   import { requireAuth } from '../../lib/auth';
   import { joinedOf, plural } from '../../lib/format';
   import { fred3 } from '../../lib/fredrick';
@@ -29,7 +30,7 @@ import { loadingView } from '../../lib/views';
   let receipt: Receipt | null = null;
   let wishlist: string[] = [];
   let address = '';
-  const joinLink = () => `${siteOrigin()}/join/${L.group.code}`;
+  const joinLink = () => joinLinkFor(L.group.code, import.meta.env.PUBLIC_SITE_URL, location.origin);
   const picked = () => L.group.drawn;
   const hasMatch = () => picked() && L.me.inDraw && !!L.me.slipStatus;
 
@@ -39,7 +40,7 @@ import { loadingView } from '../../lib/views';
     const n = L.members.length;
     const exp = Math.max(G.expected || n, n);
     const canInvite = !G.locked;
-    const wa = 'https://wa.me/?text=' + encodeURIComponent(`Join our Secret Santa "${G.name}" on Secret Fredrick. Budget ₹${G.budgetInr}, swap day ${G.exchangeDate}. Tap ${joinLink()} or enter code ${G.code}.`);
+    const wa = 'https://wa.me/?text=' + encodeURIComponent(inviteMessage(G, joinLink()));
     const status = !picked()
       ? `<p class="muted">${esc(G.organizerName)} will pick names once everyone's in. Your match shows up on <a href="/g/santa?gid=${q}">My Santa match</a>.</p>`
       : hasMatch()
