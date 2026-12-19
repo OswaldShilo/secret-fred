@@ -371,3 +371,19 @@ describe('GET /me/groups', () => {
     expect(r.body.groups).toEqual([]);
   });
 });
+
+describe('demo routes', () => {
+  it('POST /groups/{gid}/demo/members is 404 unless DEMO_MODE=true', async () => {
+    const { gid } = await setupGroup(1);
+    const prev = process.env.DEMO_MODE;
+    delete process.env.DEMO_MODE;
+    try {
+      expect((await call('POST /groups/{gid}/demo/members', { sub: ORG, params: { gid } })).status).toBe(404);
+      process.env.DEMO_MODE = 'false';
+      expect((await call('POST /groups/{gid}/demo/members', { sub: ORG, params: { gid } })).status).toBe(404);
+    } finally {
+      if (prev === undefined) delete process.env.DEMO_MODE;
+      else process.env.DEMO_MODE = prev;
+    }
+  });
+});

@@ -11,7 +11,8 @@ import { loadingView } from '../../lib/views';
   <div id="root" class="stack"><Fragment set:html={loadingView()} /></div>
 </App>
 <script>
-  import { api, ApiError, gidFromUrl, siteOrigin, type DrawResponse, type Lobby, type LobbyMember } from '../../lib/api';
+  import { api, ApiError, gidFromUrl, type DrawResponse, type Lobby, type LobbyMember } from '../../lib/api';
+  import { inviteMessage, joinLink as joinLinkFor, pairChoices } from '../../lib/invite';
   import { requireAuth } from '../../lib/auth';
   import { drawBlocker, joinedOf, people, plural } from '../../lib/format';
   import { fred3, fredrick, type Pose } from '../../lib/fredrick';
@@ -33,10 +34,10 @@ import { loadingView } from '../../lib/views';
   const nameOf = (sub: string) => L.members.find((m) => m.sub === sub)?.name ?? '?';
   const excl = () => L.exclusions ?? [];
   const exNames = (sub: string) => excl().filter(({ a, b }) => a === sub || b === sub).map(({ a, b }) => (a === sub ? b : a));
-  const joinLink = () => `${siteOrigin()}/join/${L.group.code}`;
+  const joinLink = () => joinLinkFor(L.group.code, import.meta.env.PUBLIC_SITE_URL, location.origin);
   const inDraw = () => L.members.filter((m) => m.inDraw).length;
   /** member <option>s, leaving out `skip` (nobody is kept apart from themselves) */
-  const optsFor = (skip: string) => L.members.filter((m) => m.sub !== skip).map((m) => `<option value="${esc(m.sub)}">${esc(m.name)}</option>`).join('');
+  const optsFor = (skip: string) => pairChoices(L.members, skip).map((m) => `<option value="${esc(m.sub)}">${esc(m.name)}</option>`).join('');
 
   function rowsHTML() {
     const drawn = L.group.drawn;
@@ -61,7 +62,7 @@ import { loadingView } from '../../lib/views';
 
   function sharePanel() {
     const G = L.group;
-    const wa = 'https://wa.me/?text=' + encodeURIComponent(`Join our Secret Santa "${G.name}" on Secret Fredrick. Budget ₹${G.budgetInr}, swap day ${G.exchangeDate}. Tap ${joinLink()} or enter code ${G.code}.`);
+    const wa = 'https://wa.me/?text=' + encodeURIComponent(inviteMessage(G, joinLink()));
     return `<section class="card share-panel" aria-labelledby="shareH">
       <div class="qr-box">${qrSVG(joinLink(), G.name)}</div>
       <div class="share-copy">
@@ -309,16 +310,19 @@ import { loadingView } from '../../lib/views';
     if (!(await requireAuth())) return;
     if (!gid) {
       root.innerHTML = errorView('This link is missing its group.');
+      hydrate3D();
       return;
     }
     try {
       await reload();
     } catch (e) {
       root.innerHTML = errorView((e as Error).message);
+      hydrate3D();
       return;
     }
     if (!L.isOrganizer) {
       root.innerHTML = organizersOnly(L.group.organizerName, gid);
+      hydrate3D();
       return;
     }
     document.title = `${L.group.name} · Secret Fredrick`;
