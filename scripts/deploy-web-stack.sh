@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Create or update the web hosting stack (infra/web.yaml -> "secret-fredrick-web"): EC2 + Nginx,
 # Elastic IP, CloudFront, artifact bucket. Run it once before the first scripts/deploy-web.sh, and
-# again whenever infra/web.yaml changes.
+# again whenever infra/web.yaml changes. Updates go through a change set that scripts/changeset-guard.mjs reviews:
+# it aborts if any resource would be replaced or deleted (ALLOW_REPLACEMENT=1 only after the owner agrees).
 #   bash scripts/deploy-web-stack.sh
 #   DOMAIN=fredrick.example.com CERT_ARN=arn:aws:acm:us-east-1:...:certificate/... bash scripts/deploy-web-stack.sh
 . "$(dirname "$0")/lib.sh"
@@ -27,10 +28,23 @@ fi
 ROLE_ARGS=()
 if [ -n "${CFN_ROLE_ARN:-}" ]; then ROLE_ARGS=(--role-arn "$CFN_ROLE_ARN"); fi
 
-log "Deploying $WEB_STACK (first run: about 5 min for EC2, then CloudFront)"
-aws cloudformation deploy --region "$REGION" --stack-name "$WEB_STACK" --template-file infra/web.yaml \
-  --capabilities CAPABILITY_IAM --tags project=secret-fredrick --no-fail-on-empty-changeset \
-  "${ROLE_ARGS[@]}" --parameter-overrides "${PARAMS[@]}"
+if aws cloudformation describe-stacks --region "$REGION" --stack-name "$WEB_STACK" >/dev/null 2>&1; then
+  WAIT=stack-update-complete
+else
+  WAIT=stack-create-complete
+fi
+log "Change set for $WEB_STACK (first run: about 5 min for EC2, then CloudFront)"
+# --no-execute-changeset: nothing changes until the guard has read the change set and found no
+# replacement or deletion (the EC2 instance is never replaced without the owner's OK).
+OUT=$(aws cloudformation deploy --region "$REGION" --stack-name "$WEB_STACK" --template-file infra/web.yaml \
+  --capabilities CAPABILITY_IAM --tags project=secret-fredrick --no-fail-on-empty-changeset --no-execute-changeset \
+  "${ROLE_ARGS[@]}" --parameter-overrides "${PARAMS[@]}" 2>&1) || die "$OUT"
+CS=$(grep -oE 'arn:aws:cloudformation:[^ ]+:changeSet/[^ ]+' <<<"$OUT" | head -1 || true)
+if [ -z "$CS" ]; then
+  echo "$OUT" | tail -2 # "No changes to deploy"
+else
+  guarded_execute "$WEB_STACK" "$CS" "$WAIT"
+fi
 
 aws cloudformation describe-stacks --region "$REGION" --stack-name "$WEB_STACK" \
   --query 'Stacks[0].Outputs[].[OutputKey,OutputValue]' --output table

@@ -37,9 +37,12 @@ if [ "$HASHES" != "$CURRENT" ]; then
   ' "$HASHES" "$TMPD/web-params.json" $KEYS
   ROLE_ARGS=()
   if [ -n "${CFN_ROLE_ARN:-}" ]; then ROLE_ARGS=(--role-arn "$CFN_ROLE_ARN"); fi
-  aws cloudformation update-stack --region "$REGION" --stack-name "$WEB_STACK" --use-previous-template \
-    --capabilities CAPABILITY_IAM "${ROLE_ARGS[@]}" --parameters file://.deploy/web-params.json >/dev/null
-  aws cloudformation wait stack-update-complete --region "$REGION" --stack-name "$WEB_STACK"
+  # A change set, not update-stack: the guard refuses it if anything (e.g. the EC2 instance) would be replaced.
+  CS="csp-hashes-$(date -u +%Y%m%d%H%M%S)"
+  aws cloudformation create-change-set --region "$REGION" --stack-name "$WEB_STACK" --change-set-name "$CS" \
+    --change-set-type UPDATE --use-previous-template --capabilities CAPABILITY_IAM "${ROLE_ARGS[@]}" \
+    --parameters file://.deploy/web-params.json >/dev/null
+  guarded_execute "$WEB_STACK" "$CS" stack-update-complete
 else
   echo "unchanged ($HASHES)"
 fi

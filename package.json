@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "dev": "npm run dev -w web",
-    "test": "npm test -w shared && npm test -w api && npm test -w web",
+    "test": "npm test -w shared && npm test -w api && npm test -w web && node --test scripts/changeset-guard.test.mjs",
     "typecheck": "npm run typecheck -w shared && npm run typecheck -w api && npm run typecheck -w web",
     "build": "npm run build -w web",
     "lint": "eslint .",
