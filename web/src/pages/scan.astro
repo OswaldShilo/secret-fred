@@ -1,15 +1,25 @@
 ---
-// Port of viewScan() + startScan() from reference/index.html.
+// Scan to join: camera panel on the left, "Type a code" on the right. Port of viewScan() + startScan().
 import Base from '../layouts/Base.astro';
 import { snow } from '../lib/ui';
 ---
 <Base title="Scan to join · Secret Fredrick">
-  <div class="app-col"><div class="screen pine" style="position:relative;gap:20px"><Fragment set:html={snow(460, 760, 14)} />
-    <h1 style="text-align:center;position:relative">Scan to join</h1>
-    <div class="viewfinder"><video id="cam" playsinline muted aria-label="Camera preview"></video><span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span><span class="scanline"></span></div>
-    <p id="scanMsg" class="display" style="text-align:center;font-size:22px;position:relative" aria-live="polite">Point at the group's QR code</p>
-    <a class="btn btn-cream btn-block" href="/#codeIn" id="typeCode" style="position:relative">Type a code instead</a>
-  </div></div>
+  <div class="split-page">
+    <section class="scan-panel" aria-labelledby="scanH"><Fragment set:html={snow(600, 700, 14)} />
+      <h1 id="scanH">Scan to join</h1>
+      <div class="viewfinder"><video id="cam" playsinline muted aria-label="Camera preview"></video><span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span><span class="scanline"></span></div>
+      <p id="scanMsg" class="display" style="text-align:center;font-size:20px" aria-live="polite">Point at the group's QR code</p>
+    </section>
+    <section class="card split-panel" aria-labelledby="typeH">
+      <h2 id="typeH">Type a code</h2>
+      <p class="muted">No camera, or the QR is on this screen? Type the 6-letter code from your organiser, or paste the invite link.</p>
+      <form id="typeForm" style="display:flex;flex-direction:column;gap:14px" autocomplete="off">
+        <div class="field"><label for="typeIn">Group code or link</label><input class="input code-input" id="typeIn" maxlength="80" placeholder="FRND26" autocapitalize="characters" spellcheck="false" /></div>
+        <button class="btn btn-red btn-block" type="submit">Find my group</button>
+      </form>
+      <p class="muted" id="typeMsg" style="font-size:14px" aria-live="polite"></p>
+    </section>
+  </div>
 </Base>
 <script>
   import { codeFrom } from '@secret-fredrick/shared';
@@ -63,6 +73,16 @@ import { snow } from '../lib/ui';
       msg.textContent = 'Camera blocked. Allow camera access, or type the code instead.';
     }
   }
+  document.getElementById('typeForm')!.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const c = codeFrom((document.getElementById('typeIn') as HTMLInputElement).value);
+    if (!c) {
+      document.getElementById('typeMsg')!.textContent = 'Group codes are 6 letters or numbers, like FRND26.';
+      return;
+    }
+    stopScan();
+    location.href = '/join/' + c;
+  });
   window.addEventListener('pagehide', stopScan);
   startScan();
 </script>

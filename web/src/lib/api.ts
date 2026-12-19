@@ -79,6 +79,8 @@ export interface CodePreview {
   name: string;
   organizerName: string;
   size: number;
+  /** target group size; older API versions don't send it */
+  expected?: number | null;
   budgetInr: number;
   exchangeDate: string;
   locked: boolean;

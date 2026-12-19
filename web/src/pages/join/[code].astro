@@ -1,57 +1,73 @@
 ---
-// Port of viewJoin() from reference/index.html. One static shell for every code:
-// Nginx serves it for /join/<CODE> (try_files), and the code is read from the URL in the browser.
+// /join/<CODE>: one static shell for every code (Nginx serves it via try_files; the code is read in the
+// browser). Split layout: invite details on the left, the join form on the right. If you're already in the
+// group (organiser or member) you go straight to its overview. Email + code come last, in place.
 import Base from '../../layouts/Base.astro';
 export function getStaticPaths() {
   return [{ params: { code: '_' } }];
 }
 ---
 <Base title="You're invited · Secret Fredrick" three>
-  <div class="app-col" id="joinRoot"><div class="screen loading"><p>Looking up the group…</p></div></div>
+  <div id="joinRoot"><div class="loading"><p>Looking up the group…</p></div></div>
 </Base>
 <script>
   import { CITIES, codeFrom } from '@secret-fredrick/shared';
   import { api, ApiError, type CodePreview } from '../../lib/api';
   import { currentUser } from '../../lib/auth';
   import { emailStepHTML, mountEmailStep } from '../../lib/emailStep';
+  import { joinedOf, people } from '../../lib/format';
   import { fred3, fredrick } from '../../lib/fredrick';
-  import { ICON, esc, hydrate3D, sparkle, toast } from '../../lib/ui';
+  import { getProfile, myGroups, rememberName } from '../../lib/groups';
+  import { ICON, esc, hydrate3D, snow, sparkle, toast } from '../../lib/ui';
 
   const root = document.getElementById('joinRoot')!;
   const fromPath = location.pathname.match(/\/join\/([^/]+)/)?.[1] ?? '';
   const code = codeFrom(new URLSearchParams(location.search).get('code') || (fromPath === '_' ? '' : fromPath)) || '';
   const PENDING = 'sf-pending-join';
 
+  const centerPage = (pose: 'stuck' | 'shh', title: string, text: string, action: string) =>
+    `<div class="center-page">${fredrick(pose, 170)}<h1>${title}</h1><p class="muted">${text}</p>${action}</div>`;
   const notFound = () =>
-    `<div class="screen" style="justify-content:center;text-align:center;align-items:center">${fredrick('stuck', 170)}<h1>No group with that code</h1><p class="muted">Check the 6 letters with your organizer, or scan their QR code.</p><a class="btn btn-red" href="/">Try another code</a></div>`;
+    centerPage('stuck', 'No group with that code', 'Check the 6 letters with your organiser, or scan their QR code.', '<a class="btn btn-red" href="/">Try another code</a>');
   const locked = (g: CodePreview) =>
-    `<div class="screen" style="justify-content:center;text-align:center;align-items:center">${fredrick('shh', 170)}<h1>This group is locked</h1><p class="muted">${esc(g.organizerName)} closed joining for ${esc(g.name)}. Ask them to unlock it if you were left out.</p><a class="btn btn-ghost" href="/">Back</a></div>`;
+    centerPage('shh', 'This group is locked', `${esc(g.organizerName)} closed joining for ${esc(g.name)}. Ask them to unlock it if you were left out.`, '<a class="btn btn-ghost" href="/">Back</a>');
 
   function invite(g: CodePreview) {
-    const signedIn = !!currentUser();
-    return `<div class="screen" style="justify-content:center">
-    <div class="center">
-      <span class="brand" style="font-size:26px">Secret Fredrick</span>
-      <div style="position:relative">${sparkle('-8%', '20%', 18, 0)}${sparkle('96%', '34%', 14, 0.6)}${fred3('Wave', 200, 'wave', 'join')}</div>
-      <h1 style="font-size:28px">${esc(g.organizerName)} invited you to</h1>
-      <p class="display" style="font-size:38px;color:var(--pine)">${esc(g.name)}</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><span class="chip">${g.size} people</span><span class="chip">Budget ₹${g.budgetInr}</span><span class="chip">${esc(g.exchangeDate)}</span></div>
-    </div>
-    <form id="joinForm" style="display:flex;flex-direction:column;gap:12px" autocomplete="off">
-      <div class="field"><label for="jName">Your name</label><input class="input" id="jName" required maxlength="30" placeholder="e.g. Neha"></div>
-      <div class="field"><label for="jCity">City</label><select class="select" id="jCity">${CITIES.map((c) => `<option>${c}</option>`).join('')}</select></div>
-      ${signedIn ? `<p class="muted" style="font-size:13px">You're signed in as ${esc(currentUser()!.email)}.</p>` : ''}
-      <button class="btn btn-red btn-block" type="submit">${signedIn ? 'Join' : 'Continue'}</button>
-    </form>
-  </div>`;
+    const u = currentUser();
+    const p = getProfile();
+    const joined = g.expected ? joinedOf(g.size, g.expected) : `${people(g.size)} joined`;
+    return `<div class="split-page">
+      <section class="split-hero" aria-labelledby="invH">${snow(600, 700, 18)}
+        <p class="page-kicker" style="color:var(--gold)">You're invited</p>
+        <h1 id="invH">${esc(g.organizerName)} invited you to <span style="color:var(--gold)">${esc(g.name)}</span></h1>
+        <div style="position:relative;align-self:center">${sparkle('-8%', '20%', 18, 0)}${sparkle('96%', '34%', 14, 0.6)}${fred3('Wave', 220, 'wave', 'join')}</div>
+        <dl class="facts">
+          <div><dt>Organiser</dt><dd>${esc(g.organizerName)}</dd></div>
+          <div><dt>Joined</dt><dd>${esc(joined)}</dd></div>
+          <div><dt>Budget</dt><dd>₹${g.budgetInr.toLocaleString('en-IN')}</dd></div>
+          <div><dt>Exchange</dt><dd>${esc(g.exchangeDate)}</dd></div>
+        </dl>
+      </section>
+      <section class="card split-panel" aria-labelledby="joinH" id="joinPanel">
+        <h2 id="joinH">Join ${esc(g.name)}</h2>
+        <p class="muted">Your Santa sees your name and city. Add a wishlist and address after you join; only your Santa sees those.</p>
+        <form id="joinForm" style="display:flex;flex-direction:column;gap:14px" autocomplete="off">
+          <div class="field"><label for="jName">Your name</label><input class="input" id="jName" required maxlength="30" placeholder="e.g. Neha" value="${esc(p.name)}" autocomplete="given-name"></div>
+          <div class="field"><label for="jCity">City</label><select class="select" id="jCity">${CITIES.map((c) => `<option ${c === p.city ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+          ${u ? `<p class="muted" style="font-size:13px">You're signed in as ${esc(u.email)}.</p>` : ''}
+          <button class="btn btn-red btn-block" type="submit">${u ? 'Join the group' : 'Continue'} ${ICON.arrow}</button>
+        </form>
+      </section>
+    </div>`;
   }
 
   async function join(g: CodePreview, name: string, city: string) {
     try {
       const r = await api<{ already: boolean; lateJoin: boolean; changedSlips: number }>('POST', `/groups/${g.gid}/join`, { name, city });
       sessionStorage.removeItem(PENDING);
+      rememberName(name, city);
       if (r.already) {
-        location.href = '/g/home?gid=' + encodeURIComponent(g.gid);
+        location.replace('/g/home?gid=' + encodeURIComponent(g.gid));
         return;
       }
       sessionStorage.setItem(
@@ -80,10 +96,18 @@ export function getStaticPaths() {
     try {
       g = await api<CodePreview>('GET', `/codes/${code}`, undefined, { auth: false });
     } catch (e) {
-      root.innerHTML = (e as ApiError).status === 404 ? notFound() : `<div class="screen err-box">${fredrick('stuck', 150)}<p>${esc((e as Error).message)}</p></div>`;
+      root.innerHTML = (e as ApiError).status === 404 ? notFound() : `<div class="center-page">${fredrick('stuck', 150)}<p>${esc((e as Error).message)}</p></div>`;
       return;
     }
     document.title = `${g.name} · Secret Fredrick`;
+    // Already in this group (organiser or member)? Straight to its overview.
+    if (currentUser()) {
+      const mine = await myGroups().catch(() => []);
+      if (mine.some((x) => x.gid === g.gid)) {
+        location.replace('/g/home?gid=' + encodeURIComponent(g.gid));
+        return;
+      }
+    }
     if (g.locked) {
       root.innerHTML = locked(g);
       return;
@@ -94,8 +118,6 @@ export function getStaticPaths() {
     try {
       const p = JSON.parse(sessionStorage.getItem(PENDING) || 'null') as { code: string; name: string; city: string } | null;
       if (p && p.code === code && currentUser()) {
-        (document.getElementById('jName') as HTMLInputElement).value = p.name;
-        (document.getElementById('jCity') as HTMLSelectElement).value = p.city;
         await join(g, p.name, p.city);
         return;
       }
@@ -113,9 +135,11 @@ export function getStaticPaths() {
       if (!currentUser()) {
         // email and code come last, right here: no sign-in wall
         sessionStorage.setItem(PENDING, JSON.stringify({ code, name, city }));
-        const f = document.getElementById('joinForm')!;
-        f.outerHTML = `<div class="wiz-body"><h2 class="wiz-q" style="text-align:center">Last step: confirm your email</h2>${emailStepHTML(`We'll email a one-time code. Then you're in ${g.name}.`)}</div>`;
-        mountEmailStep(() => join(g, name, city));
+        document.getElementById('joinPanel')!.innerHTML = `<h2>Last step: confirm your email</h2>${emailStepHTML(`We'll email a one-time code. Then you're in ${g.name}.`)}`;
+        mountEmailStep(async () => {
+          // signed in now: if this account was already in the group, join() sends it to the overview
+          await join(g, name, city);
+        });
         return;
       }
       (e.submitter as HTMLButtonElement | null)?.setAttribute('disabled', '');

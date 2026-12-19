@@ -1,42 +1,66 @@
 ---
-// Port of viewMe('wishlist') from reference/index.html.
-import Base from '../../layouts/Base.astro';
-import TabBar from '../../components/TabBar.astro';
+// My wishlist: two columns. Left: the wish list editor (full-width rows; links show their site and open in a
+// new tab). Right: delivery address + privacy note, with Fredrick shushing. Only your Santa ever sees either.
+import App from '../../layouts/App.astro';
 import { loadingView } from '../../lib/views';
 ---
-<Base title="Private wishlist · Secret Fredrick" three>
-  <div class="app-col"><div class="screen" id="screen"><Fragment set:html={loadingView()} /></div><TabBar active="wishlist" /></div>
-</Base>
+<App title="My wishlist · Secret Fredrick" active="wishlist" three>
+  <div id="root" class="stack"><Fragment set:html={loadingView()} /></div>
+</App>
 <script>
   import { LIMITS } from '@secret-fredrick/shared';
   import { api, gidFromUrl, type Lobby } from '../../lib/api';
   import { requireAuth } from '../../lib/auth';
   import { fred3 } from '../../lib/fredrick';
-  import { ICON, esc, hydrate3D, toast } from '../../lib/ui';
+  import { ICON, esc, hydrate3D, snow, toast } from '../../lib/ui';
   import { errorView } from '../../lib/views';
+  import { wishText } from '../../lib/wish';
 
-  const el = document.getElementById('screen')!;
-  const gid = gidFromUrl();
-  const q = encodeURIComponent(gid);
+  const root = document.getElementById('root')!;
+  const q = encodeURIComponent(gidFromUrl());
   let wishlist: string[] = [];
   let address = '';
 
-  const listHTML = () =>
+  const rowsHTML = () =>
     wishlist.length
-      ? wishlist.map((w, i) => `<div class="wish-item"><span>${esc(w)}</span><span class="link">${ICON.link}</span><button class="icon-btn" type="button" data-delwish="${i}" aria-label="Remove ${esc(w)}">${ICON.x}</button></div>`).join('')
-      : '<div class="wish-item"><span class="muted" style="font-weight:500">No wishes yet. Add two or three.</span></div>';
+      ? wishlist
+          .map((w, i) => {
+            const { html, text } = wishText(w);
+            return `<li class="wish-row"><span class="n" aria-hidden="true">${i + 1}</span>${html}<button class="icon-btn" type="button" data-delwish="${i}" aria-label="Remove ${esc(text)}">${ICON.trash}</button></li>`;
+          })
+          .join('')
+      : `<li class="wish-empty muted">No wishes yet. Add two or three, or paste a product link.</li>`;
 
-  function render() {
-    el.innerHTML = `<div class="center"><h1>Private wishlist</h1>${fred3('Shh', 170, 'shh', 'wish')}</div>
-      <div class="wish-list" id="wl">${listHTML()}</div>
-      <form class="form-row" id="wishForm" autocomplete="off"><div class="field"><label class="sr-only" for="wNew">New wish</label><input class="input" id="wNew" placeholder="Add a wish or paste a link" maxlength="${LIMITS.wish}"></div><button class="btn btn-ghost btn-sm" type="submit">${ICON.plus} Add</button></form>
-      <div class="field"><label for="addr">Delivery address</label><div class="input-icon">${ICON.lock}<input class="input" id="addr" value="${esc(address)}" maxlength="${LIMITS.address}" placeholder="Flat, street, city, PIN" autocomplete="street-address"></div></div>
-      <p class="muted" style="text-align:center;font-size:14px">Only your Santa sees this. Not even the organizer.</p>
-      <button class="btn btn-red btn-block" type="button" id="saveWish">Save</button>`;
+  function render(L: Lobby) {
+    root.innerHTML = `<header class="page-head"><div><p class="page-kicker">My wishlist</p><h1>${esc(L.group.name)}</h1><p class="muted">Budget ₹${L.group.budgetInr} · exchange on ${esc(L.group.exchangeDate)}</p></div></header>
+      <div class="with-rail">
+        <section class="card wish-editor" aria-labelledby="wh">
+          <div class="panel-head"><h2 id="wh">Wishes</h2><span class="muted" style="font-size:14px" id="wcount">${wishlist.length} of ${LIMITS.wishes}</span></div>
+          <ul class="wish-rows" id="wl" role="list" style="list-style:none;margin:0;padding:0">${rowsHTML()}</ul>
+          <form class="wish-add" id="wishForm" autocomplete="off">
+            <div class="field"><label for="wNew">Add a wish or paste a link</label><input class="input" id="wNew" placeholder="e.g. Ceramic mug, or https://…" maxlength="${LIMITS.wish}"></div>
+            <button class="btn btn-red" type="submit">${ICON.plus} Add</button>
+          </form>
+          <p class="muted" style="font-size:13px">Saved as you add or remove. Up to ${LIMITS.wishes} wishes, ${LIMITS.wish} characters each.</p>
+        </section>
+        <aside class="rail">
+          <form class="card addr-card" id="addrForm" aria-labelledby="ah">
+            <h2 id="ah">Delivery address</h2>
+            <div class="field"><label for="addr">Where your Santa ships your gift</label><textarea class="input" id="addr" maxlength="${LIMITS.address}" placeholder="Flat, street, area, city, PIN" autocomplete="street-address">${esc(address)}</textarea></div>
+            <p class="note" style="display:flex;gap:8px;align-items:flex-start">${ICON.lock}<span>Only your Santa sees this. Not even the organiser.</span></p>
+            <button class="btn btn-red btn-block" type="submit" id="saveAddr">Save address</button>
+          </form>
+          <div class="rail-fred">${snow(340, 420, 10)}${fred3('Shh', 200, 'shh', 'wish')}<p>Shh. Your wishes go to one person: whoever draws you.</p></div>
+        </aside>
+      </div>`;
     hydrate3D();
   }
 
-  const addrValue = () => (document.getElementById('addr') as HTMLInputElement | null)?.value.trim() ?? address;
+  const paintList = () => {
+    document.getElementById('wl')!.innerHTML = rowsHTML();
+    document.getElementById('wcount')!.textContent = `${wishlist.length} of ${LIMITS.wishes}`;
+  };
+  const addrValue = () => (document.getElementById('addr') as HTMLTextAreaElement | null)?.value.trim() ?? address;
   async function save(msg?: string) {
     const r = await api<{ wishlist: string[]; address: string }>('PUT', `/groups/${q}/me/wishlist`, { wishlist, address: addrValue() });
     wishlist = r.wishlist;
@@ -44,8 +68,21 @@ import { loadingView } from '../../lib/views';
     if (msg) toast(msg);
   }
 
-  el.addEventListener('submit', async (e) => {
+  root.addEventListener('submit', async (e) => {
     e.preventDefault();
+    const f = e.target as HTMLFormElement;
+    if (f.id === 'addrForm') {
+      const btn = document.getElementById('saveAddr') as HTMLButtonElement;
+      btn.disabled = true;
+      try {
+        await save('Address saved. Only your Santa will see it.');
+      } catch (err) {
+        toast(esc((err as Error).message), ICON.info);
+      } finally {
+        btn.disabled = false;
+      }
+      return;
+    }
     const input = document.getElementById('wNew') as HTMLInputElement;
     const v = input.value.trim();
     if (!v) return;
@@ -55,47 +92,43 @@ import { loadingView } from '../../lib/views';
     }
     wishlist.push(v);
     input.value = '';
-    document.getElementById('wl')!.innerHTML = listHTML();
+    paintList();
     try {
       await save();
     } catch (err) {
       wishlist.pop();
-      document.getElementById('wl')!.innerHTML = listHTML();
+      paintList();
       toast(esc((err as Error).message), ICON.info);
     }
     input.focus();
   });
-  el.addEventListener('click', async (e) => {
-    const t = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
+  root.addEventListener('click', async (e) => {
+    const t = (e.target as HTMLElement).closest('button[data-delwish]') as HTMLButtonElement | null;
     if (!t) return;
+    const [removed] = wishlist.splice(+t.dataset.delwish!, 1);
+    paintList();
     try {
-      if (t.dataset.delwish) {
-        wishlist.splice(+t.dataset.delwish, 1);
-        document.getElementById('wl')!.innerHTML = listHTML();
-        await save();
-      } else if (t.id === 'saveWish') {
-        t.disabled = true;
-        await save('Saved. Only your Santa will see this.');
-        t.disabled = false;
-      }
+      await save();
     } catch (err) {
-      t.disabled = false;
+      wishlist.splice(+t.dataset.delwish!, 0, removed);
+      paintList();
       toast(esc((err as Error).message), ICON.info);
     }
   });
 
   async function main() {
     if (!(await requireAuth())) return;
+    let L: Lobby;
     try {
-      const L = await api<Lobby>('GET', `/groups/${q}/lobby`);
-      wishlist = L.me.wishlist.slice();
-      address = L.me.address;
-      document.title = `Wishlist · ${L.group.name} · Secret Fredrick`;
+      L = await api<Lobby>('GET', `/groups/${q}/lobby`);
     } catch (e) {
-      document.querySelector('.app-col')!.outerHTML = errorView((e as Error).message);
+      root.innerHTML = errorView((e as Error).message);
       return;
     }
-    render();
+    wishlist = L.me.wishlist.slice();
+    address = L.me.address;
+    document.title = `My wishlist · ${L.group.name} · Secret Fredrick`;
+    render(L);
   }
   main();
 </script>
