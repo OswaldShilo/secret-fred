@@ -1,5 +1,5 @@
 // Behaviour for layouts/App.astro: group switcher, per-group hrefs, the host-only link, the mobile drawer,
-// and the scroll-highlight for /g/home's sections.
+// and the account links.
 import { gidFromUrl } from './api';
 import { currentUser, signOut } from './auth';
 import { myGroups, type MyGroup } from './groups';
@@ -21,40 +21,6 @@ const withGid = (href: string, gid: string) => {
   const [path, hash] = href.split('#');
   return `${path}?gid=${encodeURIComponent(gid)}${hash ? '#' + hash : ''}`;
 };
-
-function setCurrent(key: string) {
-  document.querySelectorAll<HTMLAnchorElement>('.sidebar [data-nav]').forEach((a) => {
-    if (a.dataset.nav === key) a.setAttribute('aria-current', 'page');
-    else a.removeAttribute('aria-current');
-  });
-}
-
-/** /g/home: highlight Overview / My wishlist / Proof it's fair as their sections scroll into view. */
-let watching: string[] = [];
-function pickSection() {
-  const els = watching.map((id) => document.getElementById(id)).filter((e): e is HTMLElement => !!e);
-  if (!els.length) return;
-  // at the bottom of the page the last panel wins (it may never reach the top); otherwise the last
-  // panel whose top has passed the line just under the top bar
-  const atBottom = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
-  const line = 140;
-  const cur = atBottom ? els[els.length - 1] : ([...els].reverse().find((el) => el.getBoundingClientRect().top <= line) ?? els[0]);
-  setCurrent(cur.id);
-}
-/** /g/home: highlight Overview / My wishlist / Proof it's fair as their sections scroll into view. */
-export function observeSections(ids: string[]) {
-  const first = !watching.length;
-  watching = ids;
-  if (first) {
-    addEventListener('scroll', () => requestAnimationFrame(pickSection), { passive: true });
-    addEventListener('resize', pickSection);
-    addEventListener('hashchange', () => {
-      const id = location.hash.slice(1);
-      if (watching.includes(id)) setCurrent(id);
-    });
-  }
-  pickSection();
-}
 
 function switcherHTML(groups: MyGroup[], gid: string) {
   const here = location.pathname.replace(/\/$/, '');

@@ -1,5 +1,5 @@
 ---
-// A group's one page for everyone, in three sections the sidebar jumps to:
+// A group's one page for everyone ("Overview" in the sidebar), in three sections:
 //   #overview  — name, budget, date, "x of y joined", who's in, the invite (QR, code, Copy link, WhatsApp), status
 //   #wishlist  — your wishes + delivery address, saved in place (only your Santa ever sees them)
 //   #fair      — Proof it's fair (the published receipt), with a "How it works" expander for the technical bits
@@ -18,7 +18,6 @@ import { loadingView } from '../../lib/views';
   import { joinedOf, plural } from '../../lib/format';
   import { fred3 } from '../../lib/fredrick';
   import { qrSVG } from '../../lib/qr';
-  import { observeSections } from '../../lib/shell';
   import { ICON, avatar, esc, hydrate3D, ringSVG, snow, toast } from '../../lib/ui';
   import { errorView } from '../../lib/views';
   import { wishText } from '../../lib/wish';
@@ -142,7 +141,6 @@ import { loadingView } from '../../lib/views';
         <aside class="rail" id="rail">${railHTML()}</aside>
       </div>`;
     hydrate3D();
-    observeSections(['overview', 'wishlist', 'fair']);
   }
 
   /* ---------- wishlist editing ---------- */

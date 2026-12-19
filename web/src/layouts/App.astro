@@ -1,13 +1,13 @@
 ---
 // The signed-in app shell: top bar + ONE left sidebar + content. Every /groups, /profile and /g/* page uses it.
-// The sidebar is the only navigation (no bottom tabs). A group has two pages: /g/home (Overview, My wishlist,
-// Proof it's fair, as sections) and /g/santa (My Santa match); hosts also get /g/manage. Below 900px the
+// The sidebar is the only navigation (no bottom tabs). A group has two pages: /g/home (Overview, which also
+// holds My wishlist and Proof it's fair as sections) and /g/santa (My Santa match); hosts also get /g/manage. Below 900px the
 // sidebar becomes a drawer opened from the "Menu" button. lib/shell.ts fills in the group switcher, the
 // hrefs and the host-only link once it knows the current group and your role.
 import Base from './Base.astro';
 import { ICON } from '../lib/ui';
 
-export type NavKey = 'overview' | 'wishlist' | 'fair' | 'santa' | 'manage' | 'groups' | 'profile';
+export type NavKey = 'overview' | 'santa' | 'manage' | 'groups' | 'profile';
 interface Props {
   title?: string;
   active: NavKey;
@@ -18,9 +18,7 @@ interface Props {
 const { title, active, three = false, group = true } = Astro.props;
 const i20 = (svg: string) => svg.replace(/width="26" height="26"/, 'width="20" height="20"');
 const groupLinks: [NavKey, string, string, string][] = [
-  ['overview', '/g/home#overview', 'Overview', i20(ICON.home)],
-  ['wishlist', '/g/home#wishlist', 'My wishlist', i20(ICON.heart)],
-  ['fair', '/g/home#fair', "Proof it's fair", ICON.shield],
+  ['overview', '/g/home', 'Overview', i20(ICON.home)],
   ['santa', '/g/santa', 'My Santa match', i20(ICON.gift)],
 ];
 const hostLinks: [NavKey, string, string, string][] = [['manage', '/g/manage', 'Manage group', ICON.users]];
