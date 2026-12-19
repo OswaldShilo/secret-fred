@@ -149,10 +149,29 @@ textarea.input{min-height:110px;padding:12px 14px;resize:vertical;line-height:1.
 .santa-center{display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center}
 .santa-center .envelope{max-width:420px}
 .santa-fred{width:300px;height:341px;justify-self:center}
-.santa-stage .chip{color:var(--ink)}
+/* My Santa match: who buys for whom, spaced facts, the ⓘ popover */
+.headline-row{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+.lead-soft{opacity:.88;max-width:32em}
+.buying-for{font-family:Fredoka,system-ui,sans-serif;font-weight:600;font-size:clamp(22px,2.2vw,28px)}
+.match-name{font-family:Fredoka,system-ui,sans-serif;font-weight:700;font-size:clamp(52px,6vw,80px);line-height:1;color:var(--gold)}
+.match-facts{display:flex;flex-wrap:wrap;justify-content:center;margin:4px 0 0;padding:0;border-radius:16px;background:rgba(255,248,239,.1);border:1px solid rgba(255,248,239,.2)}
+.match-facts div{display:flex;align-items:baseline;gap:8px;padding:10px 20px}
+.match-facts div+div{border-left:1px solid rgba(255,248,239,.25)}
+.match-facts dt{font-size:13px;font-weight:600;opacity:.75}
+.match-facts dt::after{content:' ·';opacity:.6}
+.match-facts dd{margin:0;font-weight:700;font-size:17px}
+.secret-foot{font-weight:600;font-size:15px}
+.info-wrap{position:relative;display:inline-flex}
+.info-btn{width:44px;height:44px;border-radius:50%;border:1.5px solid rgba(255,248,239,.45);background:rgba(255,248,239,.1);color:var(--cream);display:grid;place-items:center;cursor:pointer}
+.info-btn:hover,.info-btn[aria-expanded=true]{background:var(--cream);color:var(--pine)}
+.info-pop{position:absolute;top:calc(100% + 10px);left:50%;transform:translateX(-50%);width:min(360px,86vw);background:#fff;color:var(--ink);border-radius:18px;box-shadow:0 18px 48px rgba(0,0,0,.3);padding:16px 18px;text-align:left;z-index:30}
+.info-pop:focus{outline:none}
+.info-pop:focus-visible{outline:3px solid var(--gold)}
+.info-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.info-head b{font-family:Fredoka,system-ui,sans-serif;font-size:19px}
+.info-head .icon-btn{width:36px;height:36px}
+.info-pop ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:15px;line-height:1.45}
 .santa-reveal{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:24px;align-items:start}
-.santa-reveal .reveal-card{text-align:left;border:1px solid var(--line)}
-.santa-reveal .reveal-chips{justify-content:flex-start}
 
 /* ---- /join, /scan, 404: split web layouts ---- */
 .split-page{width:100%;max-width:1200px;margin:0 auto;padding:40px 32px 64px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:stretch}
@@ -217,8 +236,7 @@ textarea.input{min-height:110px;padding:12px 14px;resize:vertical;line-height:1.
   .with-rail{grid-template-columns:minmax(0,1fr)}
   .rail{position:static;flex-direction:row;flex-wrap:wrap}
   .rail>*{flex:1 1 280px}
-  .santa-stage .chip{color:var(--ink)}
-.santa-reveal{grid-template-columns:minmax(0,1fr)}
+  .santa-reveal{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:900px){
   .shell{grid-template-columns:minmax(0,1fr)}
@@ -237,6 +255,7 @@ textarea.input{min-height:110px;padding:12px 14px;resize:vertical;line-height:1.
   .form-grid{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:520px){
+  .match-facts div+div{border-left:0}
   .wiz-main,.split-panel{padding:20px}
   .wiz-rail li span{display:none}
   .gcard-meta{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}

@@ -1,12 +1,13 @@
 ---
-// My Santa slip: a big sealed envelope centre stage with 3D Fredrick beside it (Idle while the bowl is full,
-// Shh while sealed, Peek as you break the seal, Celebrate on the reveal). After the reveal: who you're
-// buying for, their wishlist and address, and "Verify my slip" against the published receipt.
-// The slip is only fetched when you break the seal: nothing about it is in the page before that.
+// My Santa match: a big sealed envelope with 3D Fredrick beside it (Idle while names aren't picked, Shh while
+// sealed, Peek as you break the seal, Celebrate on the reveal). The reveal says plainly who buys for whom:
+// "You're buying a gift for <name>", then City · Budget · Buy by, their wishlist and address, and a check
+// against Proof it's fair. An ⓘ next to the headline explains how Secret Santa works (and, while waiting,
+// what happens when the host picks names). The match is only fetched when you break the seal.
 import App from '../../layouts/App.astro';
 import { loadingView } from '../../lib/views';
 ---
-<App title="My Santa slip · Secret Fredrick" active="santa" three>
+<App title="My Santa match · Secret Fredrick" active="santa" three>
   <div id="root" class="stack"><Fragment set:html={loadingView()} /></div>
 </App>
 <script>
@@ -14,6 +15,7 @@ import { loadingView } from '../../lib/views';
   import { api, gidFromUrl, type Lobby, type MySlip, type Receipt } from '../../lib/api';
   import { requireAuth } from '../../lib/auth';
   import { fred3 } from '../../lib/fredrick';
+  import { infoHTML, mountInfo } from '../../lib/info';
   import { ICON, RM, confetti, esc, hydrate3D, play3D, snow, sparkle, toast } from '../../lib/ui';
   import { errorView } from '../../lib/views';
   import { wishText } from '../../lib/wish';
@@ -24,6 +26,20 @@ import { loadingView } from '../../lib/views';
   let slip: MySlip | null = null;
   let revealing = false;
 
+  const HOW = infoHTML('howInfo', 'How Secret Santa works', 'How Secret Santa works', [
+    'You buy one gift for the person shown here, within the budget.',
+    "Someone else is buying a gift for you. You'll find out on swap day.",
+    'Keep it secret! Nobody, not even the host, can see who got whom.',
+    'Their wishlist and address are only visible to you.',
+  ]);
+  const NEXT = () =>
+    infoHTML('nextInfo', 'What happens when names are picked', 'What happens next', [
+      `${L.group.organizerName} picks names once everyone has joined.`,
+      "Fredrick matches everyone in one go, following the don't-pair rules.",
+      'Your match appears here, sealed. Only you can open it.',
+      'Meanwhile, add a few wishes so your Santa knows what to get.',
+    ]);
+
   const SEAL = `<svg class="seal pulse" viewBox="0 0 70 70" aria-hidden="true"><path d="M35 3c5 0 7 4 11 5s9-1 12 3 1 8 3 11 6 6 5 11-5 6-6 10 1 9-3 12-8 0-11 2-6 6-11 6-7-4-11-5-9 1-12-3-1-8-3-11-6-6-5-11 5-6 6-10-1-9 3-12 8 0 11-2 6-6 11-6z" fill="#C8323A"/><circle cx="35" cy="35" r="20" fill="none" stroke="#8E1F26" stroke-width="2"/><path d="M35 22l3.8 8.3 9 .9-6.8 6 2 8.9L35 41.4l-8 4.7 2-8.9-6.8-6 9-.9z" fill="#F2B33D"/></svg>`;
 
   /** The stage is drawn once, so 3D Fredrick keeps running; only the centre and the details below change. */
@@ -32,7 +48,7 @@ import { loadingView } from '../../lib/views';
       play3D('santa', clip);
       return;
     }
-    root.innerHTML = `<header class="page-head"><div><p class="page-kicker">My Santa slip</p><h1>${esc(L.group.name)}</h1><p class="muted">Budget ₹${L.group.budgetInr} · exchange on ${esc(L.group.exchangeDate)}</p></div></header>
+    root.innerHTML = `<header class="page-head"><div><p class="page-kicker">My Santa match</p><h1>${esc(L.group.name)}</h1><p class="muted">Budget ₹${L.group.budgetInr.toLocaleString('en-IN')} · Swap day ${esc(L.group.exchangeDate)}</p></div></header>
       <section class="santa-stage" aria-live="polite">${snow(900, 520, 22)}
         <div class="santa-center" id="center"></div>
         ${fred3(clip, 300, fallback, 'santa', 'santa-fred')}
@@ -45,47 +61,53 @@ import { loadingView } from '../../lib/views';
 
   function waiting() {
     stage('Idle', 'wave');
-    const out = !L.me.inDraw;
-    center(
-      out
-        ? `<h1>You're running this one</h1><p style="opacity:.85;max-width:30em">You're not in the draw, so there's no slip for you. Everyone else gets theirs when you run the draw.</p>`
-        : `<h1>The bowl is still full</h1><p style="opacity:.85;max-width:30em">${esc(L.group.organizerName)} runs the draw once everyone has joined. Your slip appears here, sealed.</p><a class="btn btn-cream" href="/g/wishlist?gid=${q}">Add to my wishlist</a>`,
-    );
+    if (!L.me.inDraw) {
+      center(`<h1>You're hosting this one</h1><p class="lead-soft">You're not taking part, so you won't get a match. Everyone else gets theirs when you pick names.</p>`);
+      return;
+    }
+    center(`<div class="headline-row"><h1>Names haven't been picked yet</h1>${NEXT()}</div>
+      <p class="lead-soft">${esc(L.group.organizerName)} picks names once everyone's in. Your match shows up here.</p>
+      <a class="btn btn-cream" href="/g/home?gid=${q}#wishlist">Add to my wishlist</a>`);
   }
 
   function sealed(updated: boolean) {
     stage('Shh', 'shh');
-    center(`${updated ? `<div class="banner" style="text-align:left">${ICON.info}<span>Someone left the group, so your slip was updated. Nobody else's changed, and nobody saw yours.</span></div>` : ''}
-      <h1>Your name is sealed</h1>
-      <button class="envelope" type="button" id="env" aria-label="Break the seal and see who you drew">
+    center(`${updated ? `<div class="banner" style="text-align:left">${ICON.info}<span>Someone left, so your match changed. Nobody else's did, and nobody saw yours.</span></div>` : ''}
+      <div class="headline-row"><h1>Your match is sealed</h1>${HOW}</div>
+      <button class="envelope" type="button" id="env" aria-label="Break the seal and see your match">
         <span class="env-back"></span><span class="env-letter"></span><span class="env-front"></span><span class="env-flap"></span>${SEAL}
         ${sparkle('-4%', '30%', 20, 0)}${sparkle('100%', '58%', 16, 0.7)}
       </button>
       <p class="display" style="font-size:22px">Click the seal to open it</p>
-      <p style="opacity:.8;font-size:14px">Only you can open this. Not even the organiser sees it.</p>`);
+      <p style="opacity:.85;font-size:14px">🤫 Only you can open this — not even the host.</p>`);
     details('');
   }
 
   function revealed(s: MySlip, first: boolean) {
     const r = s.receiver!;
-    if (!document.getElementById('center')) stage('Idle', 'wave');
-    center(`<p style="font-weight:700;letter-spacing:.08em;font-size:15px;opacity:.85">YOU'RE SECRET SANTA FOR</p>
-      <p class="display" style="font-size:clamp(48px,6vw,76px);color:var(--gold);line-height:1">${esc(r.name)}</p>
-      <div class="reveal-chips"><span class="chip">City: ${esc(r.city)}</span><span class="chip">Budget: ₹${s.budgetInr}</span><span class="chip">Order by: ${esc(s.orderBy)}</span></div>
-      <p style="font-weight:600">Shh. Not even the organiser can see this.</p>`);
+    stage('Idle', 'wave');
+    center(`<div class="headline-row"><p class="buying-for">You're buying a gift for</p>${HOW}</div>
+      <p class="match-name">${esc(r.name)}</p>
+      <p class="lead-soft">Someone else in the group is secretly buying for you.</p>
+      <dl class="match-facts">
+        <div><dt>City</dt><dd>${esc(r.city)}</dd></div>
+        <div><dt>Budget</dt><dd>₹${(s.budgetInr ?? 0).toLocaleString('en-IN')}</dd></div>
+        <div><dt>Buy by</dt><dd>${esc(s.orderBy)}</dd></div>
+      </dl>
+      <p class="secret-foot">🤫 Only you can see this — not even the host.</p>`);
     details(`<div class="santa-reveal">
         <section class="card panel" aria-labelledby="rw">
           <h2 id="rw">${esc(r.name)}'s wishlist <span class="count">${r.wishlist.length}</span></h2>
-          ${r.wishlist.length ? `<ul class="wish-rows" role="list" style="list-style:none;margin:0;padding:0">${r.wishlist.map((w, i) => `<li class="wish-row" style="grid-template-columns:36px minmax(0,1fr)"><span class="n" aria-hidden="true">${i + 1}</span>${wishText(w).html}</li>`).join('')}</ul>` : `<p class="note">${esc(r.name)} hasn't added wishes yet. Check back closer to the date.</p>`}
-          <h2 style="margin-top:8px">Ship to</h2>
-          <p class="note" style="display:flex;gap:8px;align-items:flex-start;font-size:15px;color:var(--ink)">${ICON.lock}<span>${r.address ? esc(r.address) : 'The address appears once ' + esc(r.name) + ' adds it.'}</span></p>
+          ${r.wishlist.length ? `<ul class="wish-rows" role="list" style="list-style:none;margin:0;padding:0">${r.wishlist.map((w, i) => `<li class="wish-row" style="grid-template-columns:36px minmax(0,1fr)"><span class="n" aria-hidden="true">${i + 1}</span>${wishText(w).html}</li>`).join('')}</ul>` : `<p class="note">${esc(r.name)} hasn't added wishes yet. Check back closer to swap day.</p>`}
+          <h2 style="margin-top:8px">Delivery address</h2>
+          <p class="note" style="display:flex;gap:8px;align-items:flex-start;font-size:15px;color:var(--ink)">${ICON.lock}<span>${r.address ? esc(r.address) : `It shows up here once ${esc(r.name)} adds it.`}</span></p>
         </section>
         <section class="card panel" aria-labelledby="rv">
-          <h2 id="rv">Is this slip really mine?</h2>
-          <p class="muted" style="font-size:15px">Check your slip against the receipt published at the draw. If anyone had swapped it, the hash wouldn't be on the list.</p>
-          <button class="btn btn-red btn-block" type="button" id="verify">${ICON.shield} Verify my slip against the receipt</button>
+          <h2 id="rv">Is this really your match?</h2>
+          <p class="muted" style="font-size:15px">Check it against the proof published when names were picked.</p>
+          <button class="btn btn-red btn-block" type="button" id="verify">${ICON.shield} Check my match</button>
           <p id="verifyOut" class="muted" style="font-size:14px" aria-live="polite"></p>
-          <button class="btn btn-ghost btn-sm" type="button" id="reseal" style="align-self:flex-start">Seal it again</button>
+          <button class="btn btn-ghost btn-sm" type="button" id="reseal" style="align-self:flex-start">Hide it again</button>
         </section>
       </div>`);
     play3D('santa', first ? 'Celebrate' : 'Idle'); // Celebrate on the first reveal, never Dance
@@ -123,8 +145,8 @@ import { loadingView } from '../../lib/views';
         const v = await verifySlip(slip.code!, slip.giverSub!, slip.receiver!.sub, slip.salt!, rc.hashes);
         out.innerHTML =
           v.index >= 0
-            ? `Your slip hashes to <code>${v.hash.slice(0, 14)}…</code>, entry ${v.index + 1} of ${v.total} on the published receipt <b>${esc(rc.receipt)}</b>. Nobody swapped it.`
-            : 'This slip does not match the receipt.';
+            ? `${ICON.check} Yes. It's number ${v.index + 1} of ${v.total} on the <a href="/g/home?gid=${q}#fair">proof list</a>. Nobody changed it.`
+            : "This match isn't on the proof list. Tell your host.";
       } catch (err) {
         out.textContent = (err as Error).message;
       }
@@ -133,17 +155,18 @@ import { loadingView } from '../../lib/views';
 
   async function main() {
     if (!(await requireAuth())) return;
+    mountInfo();
     try {
       L = await api<Lobby>('GET', `/groups/${q}/lobby`);
     } catch (e) {
       root.innerHTML = errorView((e as Error).message);
       return;
     }
-    document.title = `My Santa slip · ${L.group.name} · Secret Fredrick`;
+    document.title = `My Santa match · ${L.group.name} · Secret Fredrick`;
     if (!L.group.drawn || !L.me.slipStatus) {
       waiting();
       if (!L.me.inDraw) return;
-      // Wait for the draw without a reload.
+      // Wait for names to be picked without a reload.
       const timer = setInterval(async () => {
         if (document.hidden) return;
         try {
@@ -151,7 +174,7 @@ import { loadingView } from '../../lib/views';
           if (L.group.drawn && L.me.slipStatus) {
             clearInterval(timer);
             sealed(L.me.slipStatus === 'updated');
-            toast('The draw is done. Your slip is sealed and waiting.');
+            toast('Names are picked. Your match is sealed and waiting.');
           }
         } catch {
           /* next tick */
@@ -163,7 +186,6 @@ import { loadingView } from '../../lib/views';
       const s = await api<MySlip>('GET', `/groups/${q}/me/slip`).catch(() => null);
       if (s?.status === 'ready') {
         slip = s;
-        stage('Idle', 'wave');
         revealed(s, false);
         return;
       }
