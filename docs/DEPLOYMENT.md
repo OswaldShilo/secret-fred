@@ -153,7 +153,7 @@ Two workflows, and no AWS keys stored in GitHub:
 
 What a deploy does:
 
-1. Builds `web/dist` with `PUBLIC_SITE_URL=https://d1ac0c5tbxnpt.cloudfront.net`, `PUBLIC_DEMO_MODE=false`,
+1. Runs `npx eslint .` and `npm test` again. Then it builds `web/dist` with `PUBLIC_SITE_URL=https://d1ac0c5tbxnpt.cloudfront.net`, `PUBLIC_DEMO_MODE=false`,
    `PUBLIC_BUILD_SHA=<commit sha>` and the `PUBLIC_*` repository variables. Every page then carries
    `<meta name="build" content="<sha>">`.
 2. Names the release `<UTC timestamp>-<short sha>`, for example `20261220143000-ce9aa4c`. The timestamp
@@ -166,8 +166,10 @@ What a deploy does:
 6. Runs `deploy/remote/release.sh` through SSM, the same way `scripts/deploy-web.sh` does. It waits up to
    6 minutes and fails unless the command succeeds.
 7. Invalidates CloudFront `/*`.
-8. Checks for about 2 minutes that the site returns 200 with this commit's build meta tag. If it doesn't,
-   it runs `deploy/remote/rollback.sh` (back to the previous release) and the job fails.
+8. Checks for about 2 minutes that the site returns 200 with this commit's build meta tag.
+9. If step 6 or step 8 fails, it runs `deploy/remote/rollback.sh --if-current <release>`. That switches
+   back to the previous release only if this release is live, and otherwise changes nothing. Then it
+   prints the live build meta tag, and the job fails.
 
 The backend is not deployed from CI. Run `bash scripts/deploy-api.sh` locally.
 
