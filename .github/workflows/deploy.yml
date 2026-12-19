@@ -60,6 +60,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Branch protection makes main PR-only, but test again here: nothing untested ships.
+      - name: Lint
+        run: npx eslint .
+      - name: Test
+        run: npm test
       - name: nginx.conf and its copy in infra/web.yaml are in step
         run: node scripts/check-nginx-sync.mjs
 
