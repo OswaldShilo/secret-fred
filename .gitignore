@@ -9,3 +9,7 @@ dist/
 coverage/
 .shots/
 .deploy/
+
+# Claude Code skills and local settings (kept on disk, not in the repo)
+.claude/
+skills-lock.json
