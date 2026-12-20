@@ -5,7 +5,7 @@ set up by hand in the console.
 
 | Stack | Template | What it holds |
 |---|---|---|
-| `secret-fredrick` | `infra/template.yaml` (SAM) | HTTP API + JWT authorizer, 3 Lambdas (Node 22, arm64), DynamoDB `SecretFredrick` (PITR on), Cognito `secret-fredrick-users` (email one-time codes via SES), alarms, 14-day logs |
+| `secret-fredrick` | `infra/template.yaml` (SAM) | HTTP API + JWT authorizer, 4 API Lambdas and a Cognito email-sender Lambda (Node 22, arm64), DynamoDB `SecretFredrick` (PITR on), Cognito `secret-fredrick-users` (email one-time codes via SES), alarms, 14-day logs |
 | `secret-fredrick-web` | `infra/web.yaml` | CloudFront, EC2 t4g.micro + Nginx (AL2023 arm64), Elastic IP, security group, artifact bucket, SSM parameter with the site URL |
 | `secret-fredrick-github-oidc` (CI) | `infra/github-oidc.yaml` | GitHub OIDC provider and the deploy role for `.github/workflows/deploy.yml` |
 
@@ -21,9 +21,9 @@ flowchart LR
   U -- "HTTPS + Cognito ID token" --> APIGW["API Gateway HTTP API<br/>JWT authorizer · CORS = site only"]
   U -- "EMAIL_OTP sign-in" --> COG["Cognito user pool<br/>secret-fredrick-users"]
   COG -- codes --> SES[(SES)]
-  APIGW --> L1[groups λ] & L2[draw λ] & L3[slips λ]
-  L1 & L2 & L3 --> DDB[(DynamoDB<br/>SecretFredrick · PITR)]
-  L1 & L2 & L3 -. errors .-> CW[CloudWatch alarms] --> SNS[SNS → email]
+  APIGW --> L1[groups λ] & L2[draw λ] & L3[slips λ] & L4[chat λ]
+  L1 & L2 & L3 & L4 --> DDB[(DynamoDB<br/>SecretFredrick · PITR)]
+  L1 & L2 & L3 & L4 -. errors .-> CW[CloudWatch alarms] --> SNS[SNS → email]
   APIGW -. 5xx .-> CW
 
   subgraph Deploy ["Deploy (no SSH)"]

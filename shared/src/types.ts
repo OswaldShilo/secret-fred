@@ -70,3 +70,22 @@ export interface RepairResult {
   changed: string[];
   fullRedraw: boolean;
 }
+
+export type ChatRole = 'SANTA' | 'GIFTEE';
+
+export interface ChatMessage {
+  id: string;
+  senderRole: ChatRole;
+  body: string;
+  createdAt: number;
+}
+
+export interface ChatThreadSummary {
+  threadId: string;
+  role: ChatRole;
+  revealAt: string | null;
+  revealed: boolean;
+  /** 'Secret Santa' or 'Giftee' before reveal; Santa's name once revealed. */
+  counterpartyLabel: string;
+  archived: boolean;
+}

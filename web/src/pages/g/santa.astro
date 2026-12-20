@@ -12,7 +12,17 @@ import { loadingView } from '../../lib/views';
 </App>
 <script>
   import { verifySlip } from '@secret-fredrick/shared';
-  import { api, gidFromUrl, type Lobby, type MySlip, type Receipt } from '../../lib/api';
+  import type { ChatRole, ChatThreadSummary } from '@secret-fredrick/shared';
+  import {
+    api,
+    getChats,
+    getChatMessages,
+    gidFromUrl,
+    postChatMessage,
+    type Lobby,
+    type MySlip,
+    type Receipt,
+  } from '../../lib/api';
   import { requireAuth } from '../../lib/auth';
   import { inr } from '../../lib/format';
   import { fred3 } from '../../lib/fredrick';
@@ -26,6 +36,10 @@ import { loadingView } from '../../lib/views';
   let L: Lobby;
   let slip: MySlip | null = null;
   let revealing = false;
+  let chatTimer: number | null = null;
+  let chatThreads: ChatThreadSummary[] = [];
+  let chatRole: ChatRole = 'SANTA';
+  let chatBusy = false;
 
   const HOW = infoHTML('howInfo', 'How Secret Santa works', 'How Secret Santa works', [
     'You buy one gift for the person shown here, within the budget.',
@@ -72,6 +86,7 @@ import { loadingView } from '../../lib/views';
   }
 
   function sealed(updated: boolean) {
+    stopChatPolling();
     stage('Shh', 'shh');
     center(`${updated ? `<div class="banner" style="text-align:left">${ICON.info}<span>Someone left, so your match changed. Nobody else's did, and nobody saw yours.</span></div>` : ''}
       <div class="headline-row"><h1>Your match is sealed</h1>${HOW}</div>
@@ -110,13 +125,102 @@ import { loadingView } from '../../lib/views';
           <p id="verifyOut" class="muted" style="font-size:14px" aria-live="polite"></p>
           <button class="btn btn-ghost btn-sm" type="button" id="reseal" style="align-self:flex-start">Hide it again</button>
         </section>
+        <section class="card panel chat-panel" aria-labelledby="chatTitle">
+          <h2 id="chatTitle">Chrisma Chat</h2>
+          <p class="muted">Talk to your giftee and your Secret Santa without revealing your identity.</p>
+          <div class="chat-tabs" role="tablist" aria-label="Choose a chat">
+            <button class="btn btn-ghost btn-sm" type="button" role="tab" id="chatTabSanta" aria-controls="chatMessages" aria-selected="true" data-chat-role="SANTA">Your Giftee</button>
+            <button class="btn btn-ghost btn-sm" type="button" role="tab" id="chatTabGiftee" aria-controls="chatMessages" aria-selected="false" data-chat-role="GIFTEE">Your Secret Santa</button>
+          </div>
+          <p id="chatStatus" class="muted" aria-live="polite">Loading your chats…</p>
+          <div id="chatMessages" class="chat-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
+          <form id="chatForm" class="chat-form">
+            <label class="sr-only" for="chatBody">Your message</label>
+            <textarea class="input" id="chatBody" maxlength="500" rows="3" placeholder="Write a message…" required></textarea>
+            <button class="btn btn-red" type="submit" id="chatSend">Send</button>
+          </form>
+        </section>
       </div>`);
+    startChatPolling();
     play3D('santa', first ? 'Celebrate' : 'Idle'); // Celebrate on the first reveal, never Dance
+  }
+
+  function stopChatPolling() {
+    if (chatTimer !== null) {
+      clearInterval(chatTimer);
+      chatTimer = null;
+    }
+    chatThreads = [];
+  }
+
+  function setChatTab() {
+    document.querySelectorAll<HTMLButtonElement>('[data-chat-role]').forEach((tab) => {
+      const active = tab.dataset.chatRole === chatRole;
+      tab.setAttribute('aria-selected', String(active));
+      tab.classList.toggle('btn-red', active);
+      tab.classList.toggle('btn-ghost', !active);
+    });
+  }
+
+  async function refreshChat() {
+    if (chatBusy || document.hidden) return;
+    chatBusy = true;
+    try {
+      chatThreads = (await getChats(q)).threads;
+      const thread = chatThreads.find((item) => item.role === chatRole);
+      const status = document.getElementById('chatStatus');
+      const messages = document.getElementById('chatMessages');
+      const form = document.getElementById('chatForm') as HTMLFormElement | null;
+      if (!status || !messages || !form) return;
+      if (!thread) {
+        status.textContent = 'No active chat is available for this role.';
+        messages.innerHTML = '';
+        form.hidden = true;
+        return;
+      }
+
+      const chat = await getChatMessages(q, thread.threadId);
+      status.textContent = chat.revealed
+        ? `Chatting with ${chat.counterpartyLabel}`
+        : `${chat.counterpartyLabel} · reveals ${chat.revealAt || 'after the exchange date is set'}`;
+      form.hidden = false;
+      const wasAtBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 48;
+      messages.innerHTML = chat.messages
+        .map((message) => {
+          const mine = message.senderRole === chat.role;
+          const sender = mine ? 'You' : chat.counterpartyLabel;
+          const time = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' }).format(message.createdAt);
+          return `<article class="chat-message${mine ? ' mine' : ''}"><b>${esc(sender)}</b><p>${esc(message.body)}</p><time>${esc(time)}</time></article>`;
+        })
+        .join('');
+      if (wasAtBottom) messages.scrollTop = messages.scrollHeight;
+    } catch (error) {
+      const status = document.getElementById('chatStatus');
+      if (status) status.textContent = (error as Error).message;
+    } finally {
+      chatBusy = false;
+    }
+  }
+
+  function startChatPolling() {
+    stopChatPolling();
+    chatRole = 'SANTA';
+    setChatTab();
+    void refreshChat();
+    chatTimer = window.setInterval(() => {
+      if (!document.hidden) void refreshChat();
+    }, 4000);
   }
 
   root.addEventListener('click', async (e) => {
     const t = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
     if (!t) return;
+    if (t.dataset.chatRole) {
+      chatRole = t.dataset.chatRole as ChatRole;
+      setChatTab();
+      void refreshChat();
+      return;
+    }
     if (t.id === 'env' && !revealing) {
       revealing = true;
       // Opening the seal must not move the page: remember where it was and put it back after the swap.
@@ -158,6 +262,28 @@ import { loadingView } from '../../lib/views';
       }
     }
   });
+
+  root.addEventListener('submit', async (e) => {
+    const form = e.target as HTMLFormElement;
+    if (form.id !== 'chatForm') return;
+    e.preventDefault();
+    const input = document.getElementById('chatBody') as HTMLTextAreaElement | null;
+    const send = document.getElementById('chatSend') as HTMLButtonElement | null;
+    const thread = chatThreads.find((item) => item.role === chatRole);
+    const body = input?.value.trim();
+    if (!input || !send || !thread || !body) return;
+    send.disabled = true;
+    try {
+      await postChatMessage(q, thread.threadId, body);
+      input.value = '';
+      await refreshChat();
+    } catch (error) {
+      toast(esc((error as Error).message), ICON.info);
+    } finally {
+      send.disabled = false;
+    }
+  });
+  window.addEventListener('pagehide', stopChatPolling);
 
   async function main() {
     if (!(await requireAuth())) return;

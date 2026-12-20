@@ -1,4 +1,5 @@
 // fetch wrapper: adds the Cognito ID token, base URL from PUBLIC_API_URL.
+import type { ChatMessage, ChatThreadSummary } from '@secret-fredrick/shared';
 import { getIdToken, goSignIn } from './auth';
 
 const BASE = String(import.meta.env.PUBLIC_API_URL || '').replace(/\/$/, '');
@@ -39,6 +40,22 @@ export async function api<T>(method: string, path: string, body?: unknown, opts:
   if (!res.ok) throw new ApiError(res.status, String(data.error || `Request failed (${res.status})`), data);
   return data as T;
 }
+
+export const getChats = (gid: string) =>
+  api<{ threads: ChatThreadSummary[] }>('GET', `/groups/${encodeURIComponent(gid)}/me/chats`);
+
+export const getChatMessages = (gid: string, threadId: string) =>
+  api<ChatThreadSummary & { messages: ChatMessage[] }>(
+    'GET',
+    `/groups/${encodeURIComponent(gid)}/me/chats/${encodeURIComponent(threadId)}/messages`,
+  );
+
+export const postChatMessage = (gid: string, threadId: string, body: string) =>
+  api<{ message: ChatMessage }>(
+    'POST',
+    `/groups/${encodeURIComponent(gid)}/me/chats/${encodeURIComponent(threadId)}/messages`,
+    { body },
+  );
 
 /* ---------- response shapes ---------- */
 export interface GroupInfo {

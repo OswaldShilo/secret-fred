@@ -10,7 +10,7 @@ import {
   UpdateCommand,
   type TransactWriteCommandInput,
 } from '@aws-sdk/lib-dynamodb';
-import type { Group, Member, Slip, SlipStatus } from '@secret-fredrick/shared';
+import type { ChatMessage, Group, Member, Slip, SlipStatus } from '@secret-fredrick/shared';
 import { forbidden, notFound } from './http';
 
 export const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), {
@@ -37,6 +37,11 @@ export const K = {
     SK: `FEED#${String(ts).padStart(15, '0')}#${sub}`,
   }),
   userGroup: (sub: string, gid: string): Key => ({ PK: `USER#${sub}`, SK: `GROUP#${gid}` }),
+  thread: (gid: string, threadId: string): Key => ({ PK: `GROUP#${gid}`, SK: `CHAT#${threadId}#META` }),
+  chatMsg: (gid: string, threadId: string, ts: number, id: string): Key => ({
+    PK: `GROUP#${gid}`,
+    SK: `CHAT#${threadId}#MSG#${String(ts).padStart(15, '0')}#${id}`,
+  }),
 };
 
 export type MetaItem = Key & Omit<Group, 'gid'> & { memberCount: number };
@@ -44,6 +49,16 @@ export type MemberItem = Key & Member;
 export type SlipItem = Key & Slip;
 export type ExclItem = Key & { a: string; b: string };
 export type FeedItem = Key & { sub: string; name: string; city: string; at: number };
+export type ChatThreadItem = Key & {
+  threadId: string;
+  santaSub: string;
+  gifteeSub: string;
+  drawVersion: number;
+  revealAt: string | null;
+  archived: boolean;
+  createdAt: number;
+};
+export type ChatMessageItem = Key & ChatMessage;
 
 export async function get<T>(key: Key): Promise<T | undefined> {
   const r = await ddb.send(new GetCommand({ TableName: table(), Key: key }));
