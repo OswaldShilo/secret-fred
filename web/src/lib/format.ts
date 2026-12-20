@@ -57,12 +57,15 @@ export function defaultCity(profileCity: string | undefined, hostCity: string | 
   return '';
 }
 
+/** The full line: on the invite preview and in the WhatsApp text. */
 export const FREE_GIFT = 'Free gift: a letter, note or voice message';
-/** Wherever the budget shows: "₹800", or for a free group "Free gift: a letter, note or voice message". */
+/** Short form for tiles, chips and headers, where the full line would wrap. */
+export const FREE_SHORT = 'Free gift';
+/** In a tile or table: "₹800", or "Free gift". */
 export function budgetText(amount: number, type?: string | null): string {
-  return type === 'free' ? FREE_GIFT : inr(amount);
+  return type === 'free' ? FREE_SHORT : inr(amount);
 }
-/** In a sentence or chip: "Budget ₹800", or the free-gift line on its own. */
+/** In a chip or header: "Budget ₹800", or "Free gift". */
 export function budgetLabel(amount: number, type?: string | null): string {
-  return type === 'free' ? FREE_GIFT : `Budget ${inr(amount)}`;
+  return type === 'free' ? FREE_SHORT : `Budget ${inr(amount)}`;
 }

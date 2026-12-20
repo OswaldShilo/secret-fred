@@ -75,8 +75,8 @@ export function revealTimeline(p: EnvelopeParts, showDetails: () => void, fredKe
     .at(280, () => {
       p.flap.style.zIndex = '2'; // open flap goes behind the card
     })
-    // 400 · card rises 0→-96 (400, settle)
-    .at(400, () => animate(p.card, [{ transform: 'translateY(0)' }, { transform: 'translateY(-96px)' }], 'settle', { duration: 400 }))
+    // 400 · card rises 0→-120 (400, settle): far enough that the name clears the pocket
+    .at(400, () => animate(p.card, [{ transform: 'translateY(0)' }, { transform: 'translateY(-120px)' }], 'settle', { duration: 400 }))
     // 560 · "You're buying a gift for" fades in (240, quick)
     .at(560, () => animate(p.kicker, [{ opacity: 0 }, { opacity: 1 }], 'quick', { duration: 240 }))
     // 700 · name translateY 8→0, scale .96→1, fade (260, settle)

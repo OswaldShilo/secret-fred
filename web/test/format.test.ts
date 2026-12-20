@@ -73,8 +73,9 @@ describe('default city on /join', () => {
 
 describe('free budget', () => {
   it('shows the free-gift line wherever the budget shows', () => {
-    expect(budgetText(0, 'free')).toBe('Free gift: a letter, note or voice message');
-    expect(budgetLabel(0, 'free')).toBe(FREE_GIFT);
+    expect(FREE_GIFT).toBe('Free gift: a letter, note or voice message');
+    expect(budgetText(0, 'free')).toBe('Free gift');
+    expect(budgetLabel(0, 'free')).toBe('Free gift');
     expect(budgetText(800, 'inr')).toBe(inr(800));
     expect(budgetLabel(800)).toBe(`Budget ${inr(800)}`); // older groups have no type
   });

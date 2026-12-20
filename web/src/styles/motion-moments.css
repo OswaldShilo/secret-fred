@@ -36,7 +36,7 @@
 /* resting: open (also the final state after the reveal; reduced motion lands here directly) */
 .envelope[data-state='open'] .env-flap { transform: rotateX(180deg); z-index: 2; }
 .envelope[data-state='open'] .env-seal { opacity: 0; }
-.envelope[data-state='open'] .env-card { transform: translateY(-96px); }
+.envelope[data-state='open'] .env-card { transform: translateY(-120px); } /* name + kicker clear of the pocket */
 .envelope[data-state='open'] .card-kicker, .envelope[data-state='open'] .card-name { opacity: 1; }
 
 .santa-caption { font-family: Fredoka, system-ui, sans-serif; font-weight: 600; font-size: clamp(22px, 2.2vw, 28px); }

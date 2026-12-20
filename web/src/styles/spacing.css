@@ -1,0 +1,60 @@
+/* Spacing + type pass. Fredoka at 600 was set too tight everywhere: negative tracking, ~1.08 line-height,
+   words running together in buttons and pills, ~4 px between titles and their subtitles. Loaded after the
+   other stylesheets; spacing only, no layout changes. */
+:root {
+  --space-heading-sub: 8px; /* heading → subtitle */
+  --space-label-value: 5px; /* label → value */
+  --space-section: 16px; /* section heading → content */
+  --space-card: 24px; /* card padding */
+}
+
+/* ---- Fredoka type ---- */
+h1, h2, h3, .display { line-height: 1.25; letter-spacing: 0; word-spacing: .04em; }
+h1, .hero h1, .wiz-q, .page-head h1, .profile-id h1, .card-name, .match-name { line-height: 1.15; letter-spacing: 0; }
+.wordmark { letter-spacing: 0; }
+.btn, .chip, .status, .badge-valid, .role, .pick span, .join-title, .field label, .switch-label, .preview-label {
+  letter-spacing: .01em; word-spacing: .06em;
+}
+
+/* ---- 1 · top-bar logo: Secret [face] Santa ---- */
+.wordmark { display: inline-flex; align-items: center; column-gap: 7px; }
+.wordmark-face { margin: 0; transform: translateY(.04em); } /* centred on the x-height, not the line box */
+
+/* ---- 2 · page headers: kicker 6 px above the title, meta 8 px below ---- */
+.page-kicker { margin-bottom: 6px; }
+.page-head h1 + * { margin-top: var(--space-heading-sub); }
+
+/* ---- 3 · member rows: name / city, Host badge ---- */
+.who-city, .whos-in small { margin-top: 3px; line-height: 1.3; }
+.who .role, .whos-in .role { margin-left: 8px; vertical-align: baseline; }
+
+/* ---- 4 · /groups ---- */
+.profile-id { gap: 6px; }
+.page-head h2 + p { margin-top: 6px; }
+.gcard { padding: var(--space-card); }
+.gcard-meta div { gap: 6px; padding: 10px 12px; }
+
+/* ---- 5 · Fredrick status panels: heading → paragraph 8 px ---- */
+.rail-fred h2 + p { margin-top: -2px; } /* the panel's 10 px gap → 8 px */
+
+/* ---- 6 · /g/santa ---- */
+.match-facts div { flex-direction: column; align-items: center; gap: 4px; padding: 10px 22px; }
+.match-facts dt { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.match-facts dt::after { content: none; }
+.env-card { padding: var(--space-card) 16px 0; }
+
+/* ---- 7 · Proof it's fair: hash chips ---- */
+.hash-list { gap: 8px; }
+.hash-list code { font-size: 13px; padding: 6px 10px; }
+
+/* ---- 8 · wizard invite preview ---- */
+#previewBody { display: flex; flex-direction: column; }
+#previewBody .kicker + h3 { margin-top: 4px; }
+#previewBody .preview-chips { margin-top: 12px; gap: 8px; }
+#previewBody .seats { margin-top: 10px; }
+
+/* ---- 9 · landing join card ---- */
+.join-card { gap: 12px; }
+
+/* ---- 10 · helper text under inputs ---- */
+.wiz-note, .join-hint, .form-row + p.muted, .field + p.muted, .field + .wiz-note { line-height: 1.5; margin-top: 6px; }
