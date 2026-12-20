@@ -81,6 +81,8 @@ export interface CodePreview {
   size: number;
   /** target group size; older API versions don't send it */
   expected?: number | null;
+  /** the host's city, preselected on the join form; older API versions don't send it */
+  organizerCity?: string | null;
   budgetInr: number;
   exchangeDate: string;
   locked: boolean;

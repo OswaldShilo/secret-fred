@@ -97,9 +97,22 @@ async function previewCode(event: Event) {
   const item = await get<Record<string, unknown>>(K.code(code));
   if (!item) throw notFound('No group with that code');
   const { gid, name, organizerName, size, budgetInr, exchangeDate, locked } = item;
-  // the target size, for "3 of 10 joined" on the invite (public: it says nothing about who joined)
+  // The target size, for "3 of 10 joined", and the host's city, to preselect on the join form. Both are
+  // public on the invite already (the host's name is shown; their city is what friends would pick anyway).
   const meta = await get<MetaItem>(K.meta(String(gid)));
-  return json(200, { gid, code, name, organizerName, size, expected: meta?.expected ?? null, budgetInr, exchangeDate, locked: !!locked });
+  const host = meta ? await get<MemberItem>(K.member(String(gid), meta.organizerSub)) : undefined;
+  return json(200, {
+    gid,
+    code,
+    name,
+    organizerName,
+    organizerCity: host?.city ?? null,
+    size,
+    expected: meta?.expected ?? null,
+    budgetInr,
+    exchangeDate,
+    locked: !!locked,
+  });
 }
 
 /* ---------- POST /groups/{gid}/join ---------- */

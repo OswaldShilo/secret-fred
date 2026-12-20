@@ -176,6 +176,7 @@ describe('access rules', () => {
     expect(p.body.locked).toBe(true);
     expect(p.body.size).toBe(4);
     expect(p.body.expected).toBe(8); // for "4 of 8 joined" on the invite
+    expect(p.body.organizerCity).toBe('Pune'); // preselected on the join form
     await call('PATCH /groups/{gid}', { sub: ORG, params: { gid }, body: { locked: false } });
     expect((await call('POST /groups/{gid}/join', { sub: 'sub-late', params: { gid }, body: { name: 'Late', city: 'Pune' } })).status).toBe(201);
   });
