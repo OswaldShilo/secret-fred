@@ -12,7 +12,7 @@ export interface MyGroup {
 }
 export interface GroupCard extends MyGroup {
   lobby: Lobby | null;
-  status: 'Waiting' | 'Drawn' | 'Revealed';
+  status: 'Names not picked yet' | 'Names picked' | 'Match seen';
 }
 
 let listCache: Promise<MyGroup[]> | null = null;
@@ -32,8 +32,8 @@ export const goAfterSignIn = (next: string | null) =>
   finishSignIn({ next, hasSession, countGroups: countMyGroups, go: (p) => location.replace(p) });
 
 export function statusOf(L: Lobby): GroupCard['status'] {
-  if (!L.group.drawn) return 'Waiting';
-  return L.me.slipStatus === 'opened' ? 'Revealed' : 'Drawn';
+  if (!L.group.drawn) return 'Names not picked yet';
+  return L.me.slipStatus === 'opened' ? 'Match seen' : 'Names picked';
 }
 
 /** Every group with its lobby (one request each, in parallel), sorted by exchange date. */
@@ -42,7 +42,7 @@ export async function groupCards(): Promise<GroupCard[]> {
   const cards = await Promise.all(
     list.map(async (g): Promise<GroupCard> => {
       const lobby = await api<Lobby>('GET', `/groups/${encodeURIComponent(g.gid)}/lobby`).catch(() => null);
-      return { ...g, name: lobby?.group.name ?? g.name, lobby, status: lobby ? statusOf(lobby) : 'Waiting' };
+      return { ...g, name: lobby?.group.name ?? g.name, lobby, status: lobby ? statusOf(lobby) : 'Names not picked yet' };
     }),
   );
   const t = (c: GroupCard) => (c.lobby ? exchangeTime(c.lobby.group.exchangeDate) : Infinity);

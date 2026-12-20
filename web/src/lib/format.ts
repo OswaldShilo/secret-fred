@@ -36,3 +36,23 @@ export function exchangeTime(text: string, now = new Date()): number {
 export function joinedOf(count: number, expected: number | undefined): string {
   return `${count} of ${Math.max(expected || count, count)} joined`;
 }
+
+/** Money the Indian way: inr(1000) → "₹1,000", inr(150000) → "₹1,50,000". Use it wherever money shows. */
+export function inr(amount: number): string {
+  return '₹' + Math.round(Number(amount) || 0).toLocaleString('en-IN');
+}
+
+/** The invite preview's first line: the host's name when known, never "You invited you to". */
+export function inviteKicker(hostName: string): string {
+  const n = hostName.trim();
+  return `${n || 'Your host'} invited you to`;
+}
+
+/**
+ * The city to preselect on /join: your own (profile) city if it's on the list, else the host's, else ''
+ * (nothing preselected, so the form asks you to pick one instead of silently defaulting to the first city).
+ */
+export function defaultCity(profileCity: string | undefined, hostCity: string | undefined, cities: readonly string[]): string {
+  for (const c of [profileCity, hostCity]) if (c && cities.includes(c)) return c;
+  return '';
+}
