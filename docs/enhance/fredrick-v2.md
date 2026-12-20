@@ -3,7 +3,7 @@
 Made by ChatGPT 6.3 Astra in the "Gupt Santa Dashboard Mockup" chat, from the original `Fredrick.glb`. Both GLBs pass glTF validation with zero errors and warnings. All nine clips were checked in Blender against their exported keyframes. The four original clips are unchanged.
 
 ## Files (downloaded from that chat)
-Only `Fredrick-v2.glb` ships, in `web/public/fredrick/`. The other files and the original `Fredrick.glb` are in `reference/fredrick-assets/`, so they stay out of the deployed site.
+Only `Fredrick-v2.glb` ships, in `web/public/fredrick/`. The earlier model files were removed from the repo (they are in git history), so they stay out of the deployed site.
 
 | File | What it is |
 |---|---|
