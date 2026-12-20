@@ -8,15 +8,7 @@ import Fredrick3D from '../components/Fredrick3D.astro';
 import { ICON, snow, sparkle } from '../lib/ui';
 ---
 <Base three>
-  <script is:inline>
-    // decide before the first paint: the full entrance once, a short one afterwards
-    try {
-      document.documentElement.classList.add(localStorage.getItem('sf-landed') ? 'hero-repeat' : 'hero-first');
-      localStorage.setItem('sf-landed', '1');
-    } catch (e) {
-      document.documentElement.classList.add('hero-repeat');
-    }
-  </script>
+  <script is:inline src="/hero-enter.js"></script>
   <div class="landing" data-motion>
     <section class="hero">
       <div class="hero-copy">
