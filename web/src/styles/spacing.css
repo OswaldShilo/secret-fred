@@ -58,3 +58,11 @@ h1, .hero h1, .wiz-q, .page-head h1, .profile-id h1, .card-name, .match-name { l
 
 /* ---- 10 · helper text under inputs ---- */
 .wiz-note, .join-hint, .form-row + p.muted, .field + p.muted, .field + .wiz-note { line-height: 1.5; margin-top: 6px; }
+
+/* ---- credit footer ---- */
+.site-foot { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 24px 16px 32px; border-top: 1px solid var(--line); text-align: center; font-size: 14px; color: var(--muted); }
+.site-foot p { margin: 0; }
+.site-foot strong { color: var(--ink); font-weight: 600; }
+.site-foot a { color: var(--pine); font-weight: 600; text-decoration: none; }
+.site-foot a:hover { text-decoration: underline; }
+.site-foot span { margin: 0 6px; }

@@ -9,6 +9,7 @@ import '../styles/spacing.css';
 import '../styles/reduced-motion.css';
 import fredokaLatin from '@fontsource-variable/fredoka/files/fredoka-latin-wght-normal.woff2?url';
 import interLatin from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
+import SiteFooter from '../components/SiteFooter.astro';
 import TopBar from '../components/TopBar.astro';
 import Toasts from '../components/Toasts.astro';
 
@@ -46,6 +47,7 @@ const {
   <body>
     <TopBar />
     <main id="app"><slot /></main>
+    <SiteFooter />
     <Toasts />
     <noscript><p style="padding:24px">Secret Fredrick needs JavaScript to pick names.</p></noscript>
     {three && <script is:inline type="module" src="/fredrick/fred3d.js"></script>}
