@@ -1,4 +1,5 @@
 // Invite helpers shared by the group pages. Pure, unit-tested in web/test.
+import { inr } from './format';
 
 /** `<site url without trailing slash, or the page origin>/join/<code>`. */
 export function joinLink(code: string, siteUrl: string | undefined, origin: string): string {
@@ -8,7 +9,7 @@ export function joinLink(code: string, siteUrl: string | undefined, origin: stri
 
 /** The WhatsApp invite text. */
 export function inviteMessage(group: { name: string; budgetInr: number; exchangeDate: string; code: string }, link: string): string {
-  return `Join our Secret Santa "${group.name}" on Secret Fredrick. Budget ₹${group.budgetInr}, swap day ${group.exchangeDate}. Tap ${link} or enter code ${group.code}.`;
+  return `Join our Secret Santa "${group.name}" on Secret Fredrick. Budget ${inr(group.budgetInr)}, swap day ${group.exchangeDate}. Tap ${link} or enter code ${group.code}.`;
 }
 
 /** Everyone except `skip`: the "Don't pair" second dropdown never offers the first person. */

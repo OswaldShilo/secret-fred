@@ -33,7 +33,7 @@ import { loadingView } from '../lib/views';
   import { codeFrom } from '@secret-fredrick/shared';
   import { currentUser, requireAuth } from '../lib/auth';
   import { fred3 } from '../lib/fredrick';
-  import { joinedOf, plural } from '../lib/format';
+  import { inr, joinedOf, plural } from '../lib/format';
   import { getProfile, groupCards, rememberName, type GroupCard } from '../lib/groups';
   import { ICON, esc, hydrate3D, toast } from '../lib/ui';
   import { errorView } from '../lib/views';
@@ -50,11 +50,11 @@ import { loadingView } from '../lib/views';
     const G = L.group;
     const n = L.members.length;
     const exp = Math.max(G.expected || n, n);
-    const st = c.status.toLowerCase();
+    const st = { 'Names not picked yet': 'waiting', 'Names picked': 'drawn', 'Match seen': 'revealed' }[c.status];
     return `<article class="card gcard" aria-labelledby="g-${esc(c.gid)}">
       <div class="gcard-top"><h2 id="g-${esc(c.gid)}">${esc(G.name)}</h2><span class="role ${org ? 'role-org' : 'role-mem'}">${org ? 'Host' : 'Member'}</span></div>
       <div><p style="font-weight:600;margin-bottom:6px">${joinedOf(n, G.expected)}</p><div class="progress" aria-hidden="true"><span style="width:${Math.round((n / exp) * 100)}%"></span></div></div>
-      <dl class="gcard-meta"><div><dt>Budget</dt><dd>₹${G.budgetInr.toLocaleString('en-IN')}</dd></div><div><dt>Swap day</dt><dd>${esc(G.exchangeDate)}</dd></div><div><dt>Code</dt><dd>${esc(G.code)}</dd></div></dl>
+      <dl class="gcard-meta"><div><dt>Budget</dt><dd>${inr(G.budgetInr)}</dd></div><div><dt>Swap day</dt><dd>${esc(G.exchangeDate)}</dd></div><div><dt>Code</dt><dd>${esc(G.code)}</dd></div></dl>
       <div class="gcard-foot"><span class="status st-${st}">${c.status}</span>
         <a class="btn ${org ? 'btn-pine' : 'btn-red'} btn-sm" href="${href(org ? '/g/manage' : '/g/home')}">${org ? 'Manage' : 'Open'} ${ICON.arrow}</a></div>
     </article>`;

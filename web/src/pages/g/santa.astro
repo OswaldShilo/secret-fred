@@ -14,6 +14,7 @@ import { loadingView } from '../../lib/views';
   import { verifySlip } from '@secret-fredrick/shared';
   import { api, gidFromUrl, type Lobby, type MySlip, type Receipt } from '../../lib/api';
   import { requireAuth } from '../../lib/auth';
+  import { inr } from '../../lib/format';
   import { fred3 } from '../../lib/fredrick';
   import { infoHTML, mountInfo } from '../../lib/info';
   import { ICON, RM, confetti, esc, hydrate3D, play3D, snow, sparkle, toast } from '../../lib/ui';
@@ -48,7 +49,7 @@ import { loadingView } from '../../lib/views';
       play3D('santa', clip);
       return;
     }
-    root.innerHTML = `<header class="page-head"><div><p class="page-kicker">My Santa match</p><h1>${esc(L.group.name)}</h1><p class="muted">Budget ₹${L.group.budgetInr.toLocaleString('en-IN')} · Swap day ${esc(L.group.exchangeDate)}</p></div></header>
+    root.innerHTML = `<header class="page-head"><div><p class="page-kicker">My Santa match</p><h1>${esc(L.group.name)}</h1><p class="muted">Budget ${inr(L.group.budgetInr)} · Swap day ${esc(L.group.exchangeDate)}</p></div></header>
       <section class="santa-stage" aria-live="polite">${snow(900, 520, 22)}
         <div class="santa-center" id="center"></div>
         ${fred3(clip, 300, fallback, 'santa', 'santa-fred')}
@@ -91,7 +92,7 @@ import { loadingView } from '../../lib/views';
       <p class="lead-soft">Someone else in the group is secretly buying for you.</p>
       <dl class="match-facts">
         <div><dt>City</dt><dd>${esc(r.city)}</dd></div>
-        <div><dt>Budget</dt><dd>₹${(s.budgetInr ?? 0).toLocaleString('en-IN')}</dd></div>
+        <div><dt>Budget</dt><dd>${inr(s.budgetInr ?? 0)}</dd></div>
         <div><dt>Buy by</dt><dd>${esc(s.orderBy)}</dd></div>
       </dl>
       <p class="secret-foot">🤫 Only you can see this — not even the host.</p>`);
@@ -118,6 +119,9 @@ import { loadingView } from '../../lib/views';
     if (!t) return;
     if (t.id === 'env' && !revealing) {
       revealing = true;
+      // Opening the seal must not move the page: remember where it was and put it back after the swap.
+      const keepY = window.scrollY;
+      const restore = () => window.scrollTo({ top: keepY, behavior: 'instant' as ScrollBehavior });
       t.classList.add('open');
       play3D('santa', 'Peek');
       try {
@@ -128,6 +132,8 @@ import { loadingView } from '../../lib/views';
           return;
         }
         revealed(s, true);
+        restore();
+        requestAnimationFrame(restore);
         confetti();
       } catch (err) {
         t.classList.remove('open');

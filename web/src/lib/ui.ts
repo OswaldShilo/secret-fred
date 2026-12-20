@@ -64,6 +64,59 @@ export function toast(msg: string, icon?: string) {
     setTimeout(() => t.remove(), 320);
   }, 4600);
 }
+/**
+ * A modal yes/no question on a native <dialog>: Esc or "Cancel" says no, focus starts on Cancel (the safe
+ * choice). Resolves true only when the confirm button is pressed. `title`/`body` are plain text.
+ */
+export function confirmDialog(o: { title: string; body: string; confirm: string; cancel?: string }): Promise<boolean> {
+  return new Promise((resolve) => {
+    const d = document.createElement('dialog');
+    d.className = 'sf-dialog';
+    d.setAttribute('aria-labelledby', 'sfDialogT');
+    d.innerHTML = `<h2 id="sfDialogT">${esc(o.title)}</h2><p>${esc(o.body)}</p><div class="sf-dialog-actions"><button type="button" class="btn btn-ghost btn-sm" data-answer="no" autofocus>${esc(o.cancel ?? 'Cancel')}</button><button type="button" class="btn btn-red btn-sm" data-answer="yes">${esc(o.confirm)}</button></div>`;
+    d.addEventListener('close', () => {
+      resolve(d.returnValue === 'yes'); // Esc closes with returnValue '' → no
+      d.remove();
+    });
+    // Plain buttons, not <form method="dialog">: pages with a document-wide submit handler that calls
+    // preventDefault() (Manage group) would stop a form from closing the dialog.
+    d.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-answer]');
+      if (b) d.close(b.dataset.answer);
+      else if (e.target === d) d.close('no'); // a click on the backdrop (outside the box) cancels too
+    });
+    document.body.appendChild(d);
+    d.showModal();
+  });
+}
+
+/**
+ * A toast with an Undo button. Resolves true if Undo was pressed within `ms`, false when time ran out.
+ * The caller does the irreversible thing only after it resolves false.
+ */
+export function toastUndo(msg: string, ms = 5000): Promise<boolean> {
+  return new Promise((resolve) => {
+    const host = document.getElementById('toasts');
+    if (!host) return resolve(false);
+    const t = document.createElement('div');
+    t.className = 'toast toast-undo';
+    t.setAttribute('role', 'status');
+    t.innerHTML = `<span class="dot">${ICON.info}</span><span>${msg}</span><button type="button" class="toast-btn">Undo</button><span class="toast-timer" style="animation-duration:${ms}ms" aria-hidden="true"></span>`;
+    host.appendChild(t);
+    let done = false;
+    const finish = (undone: boolean) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      t.classList.add('out');
+      setTimeout(() => t.remove(), 320);
+      resolve(undone);
+    };
+    const timer = setTimeout(() => finish(false), ms);
+    t.querySelector('button')!.addEventListener('click', () => finish(true));
+  });
+}
+
 export function confetti() {
   if (RM) return;
   const cols = ['#F2B33D', '#C8323A', '#FFF8EF', '#1F6B4F'];

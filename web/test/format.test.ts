@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drawBlocker, exchangeTime, joinedOf, people, plural } from '../src/lib/format';
+import { defaultCity, drawBlocker, exchangeTime, inr, inviteKicker, joinedOf, people, plural } from '../src/lib/format';
 
 describe('plurals', () => {
   it('1 person, 0/3 people', () => {
@@ -34,5 +34,39 @@ describe('exchange date sort key', () => {
   });
   it('unreadable dates sort last', () => {
     expect(exchangeTime('soon', now)).toBe(Infinity);
+  });
+});
+
+describe('inr (Indian digit grouping)', () => {
+  it('groups thousands, lakhs and crores', () => {
+    expect(inr(500)).toBe('₹500');
+    expect(inr(1000)).toBe('₹1,000');
+    expect(inr(150000)).toBe('₹1,50,000');
+    expect(inr(12345678)).toBe('₹1,23,45,678');
+  });
+  it('rounds and survives junk', () => {
+    expect(inr(799.6)).toBe('₹800');
+    expect(inr(Number.NaN)).toBe('₹0');
+  });
+});
+
+describe('invite preview kicker', () => {
+  it('uses the host name, or "Your host" when there is none', () => {
+    expect(inviteKicker('Priya')).toBe('Priya invited you to');
+    expect(inviteKicker('  ')).toBe('Your host invited you to');
+    expect(inviteKicker('')).not.toMatch(/You invited you/);
+  });
+});
+
+describe('default city on /join', () => {
+  const CITIES = ['Pune', 'Mumbai', 'Kochi'];
+  it('prefers your own city, then the host city', () => {
+    expect(defaultCity('Kochi', 'Mumbai', CITIES)).toBe('Kochi');
+    expect(defaultCity('', 'Mumbai', CITIES)).toBe('Mumbai');
+    expect(defaultCity(undefined, 'Mumbai', CITIES)).toBe('Mumbai');
+  });
+  it('is empty (nothing preselected) when neither is a known city — never silently the first one', () => {
+    expect(defaultCity('', undefined, CITIES)).toBe('');
+    expect(defaultCity('Atlantis', 'Gotham', CITIES)).toBe('');
   });
 });

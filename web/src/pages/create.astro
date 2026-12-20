@@ -32,6 +32,7 @@ import { snow } from '../lib/ui';
   import { api, ApiError } from '../lib/api';
   import { currentUser } from '../lib/auth';
   import { emailStepHTML, mountEmailStep } from '../lib/emailStep';
+  import { inr, inviteKicker } from '../lib/format';
   import { getProfile, rememberName } from '../lib/groups';
   import { ICON, RM, esc, hydrate3D, play3D, toast } from '../lib/ui';
 
@@ -81,7 +82,7 @@ import { snow } from '../lib/ui';
   const LABELS = ['Name', 'People', 'Budget', 'Date', 'You', 'Email'];
   const total = () => (signedIn() ? 5 : 6);
   const CLIP: Record<number, string> = { 1: 'Wave', 2: 'Peek', 3: 'Think', 4: 'Idle', 5: 'Wave', 6: 'Shh' };
-  const BUDGETS = [['500', '₹500'], ['800', '₹800'], ['1000', '₹1,000'], ['2000', '₹2,000'], ['other', 'Other']];
+  const BUDGETS = [...[500, 800, 1000, 2000].map((n) => [String(n), inr(n)]), ['other', 'Other']];
   const DATES = ['Thu 24 Dec', 'Fri 25 Dec', 'Thu 31 Dec', 'other'];
   const SIZES = [5, 8, 10, 15, 20];
 
@@ -133,11 +134,11 @@ import { snow } from '../lib/ui';
 
   /** The right-hand invite preview, live as you type. */
   function paintPreview() {
-    const me = d.me.trim() || 'You';
+
     const filled = d.includeMe ? 1 : 0;
-    $('preview').innerHTML = `<span class="kicker">${esc(me)} invited you to</span>
+    $('preview').innerHTML = `<span class="kicker">${esc(inviteKicker(d.me))}</span>
       <h3>${esc(d.name.trim() || 'Your group')}</h3>
-      <div class="preview-chips"><span class="chip">${filled} of ${d.size} joined</span><span class="chip">Budget ₹${budgetValue() ? budgetValue().toLocaleString('en-IN') : '—'}</span><span class="chip">${esc(dateValue() || '—')}</span></div>
+      <div class="preview-chips"><span class="chip">${filled} of ${d.size} joined</span><span class="chip">Budget ${budgetValue() ? inr(budgetValue()) : '—'}</span><span class="chip">${esc(dateValue() || '—')}</span></div>
       <div class="seats" aria-label="${d.size} seats">${Array.from({ length: d.size }, (_, i) => `<i class="${i < filled ? 'on' : ''}"></i>`).join('')}</div>`;
   }
 
