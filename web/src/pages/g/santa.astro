@@ -1,31 +1,66 @@
 ---
-// My Santa match: a big sealed envelope with 3D Fredrick beside it (Idle while names aren't picked, Shh while
-// sealed, Peek as you break the seal, Celebrate on the reveal). The reveal says plainly who buys for whom:
-// "You're buying a gift for <name>", then City · Budget · Buy by, their wishlist and address, and a check
-// against Proof it's fair. An ⓘ next to the headline explains how Secret Santa works (and, while waiting,
-// what happens when the host picks names). The match is only fetched when you break the seal.
+// My Santa match: the signature moment (docs/enhance/motion-spec.md moment 6). Resting: Pine stage, Snow Cream
+// envelope with the red wax seal, Fredrick holding a Shh pose, "A little secret, just for you.", "Reveal my match".
+// The match is fetched FIRST (the seal stays intact while it loads), then the reveal plays once: the seal cracks,
+// the flap opens, the card rises with "You're buying a gift for <name>", Fredrick celebrates, gold confetti
+// frames the card, the details arrive. Skippable (click, Esc). Already revealed → the open envelope, no replay.
+// "Hide my match" for shared screens. Reduced motion → straight to the open envelope.
 import App from '../../layouts/App.astro';
+import Envelope from '../../components/Envelope.astro';
+import Fredrick3D from '../../components/Fredrick3D.astro';
 import { loadingView } from '../../lib/views';
+import { snow } from '../../lib/ui';
 ---
 <App title="My Santa match · Secret Fredrick" active="santa" three>
-  <div id="root" class="stack"><Fragment set:html={loadingView()} /></div>
+  <div id="root" class="stack">
+    <div id="loading"><Fragment set:html={loadingView()} /></div>
+    <div id="page" class="stack" hidden>
+      <header class="page-head"><div><p class="page-kicker">My Santa match</p><h1 id="gName"></h1><p class="muted" id="gMeta"></p></div></header>
+      <section class="santa-stage" data-motion aria-labelledby="stageTitle">
+        <Fragment set:html={snow(900, 560, 22)} />
+        <div class="santa-center">
+          <div id="banner" class="banner" style="text-align:left" hidden></div>
+          <div id="waitBox" hidden></div>
+          <div id="matchBox" hidden>
+            <div class="headline-row"><h2 class="santa-caption" id="stageTitle">A little secret, just for you.</h2><span id="howSlot"></span></div>
+            <Envelope id="envelope">
+              <p class="card-kicker">You're buying a gift for</p>
+              <p class="card-name" id="cardName" tabindex="-1"></p>
+            </Envelope>
+            <div class="santa-actions">
+              <button class="btn btn-red" type="button" id="revealBtn">Reveal my match</button>
+              <button class="btn btn-outline-light btn-sm" type="button" id="hideBtn" aria-pressed="false" hidden>Hide my match</button>
+            </div>
+            <p class="secret-foot" id="sealNote" style="margin-top:10px">🤫 Only you can open this — not even the host.</p>
+            <div class="santa-after" id="after" hidden></div>
+          </div>
+        </div>
+        <Fredrick3D anim="Shh" hold={1.4} size={300} fallback="shh" id="santa" cls="santa-fred" />
+      </section>
+      <div id="details" hidden></div>
+      <p class="sr-only" id="announce" aria-live="polite"></p>
+    </div>
+  </div>
 </App>
 <script>
   import { verifySlip } from '@secret-fredrick/shared';
   import { api, gidFromUrl, type Lobby, type MySlip, type Receipt } from '../../lib/api';
   import { requireAuth } from '../../lib/auth';
-  import { inr } from '../../lib/format';
-  import { fred3 } from '../../lib/fredrick';
+  import { budgetText } from '../../lib/format';
   import { infoHTML, mountInfo } from '../../lib/info';
-  import { ICON, RM, confetti, esc, hydrate3D, play3D, snow, sparkle, toast } from '../../lib/ui';
+  import { ICON, esc, hydrate3D, toast, toastError } from '../../lib/ui';
   import { errorView } from '../../lib/views';
   import { wishText } from '../../lib/wish';
+  import { animate, cue, setBusy, type Timeline } from '../../scripts/motion/core';
+  import { envelopeParts, revealTimeline, setOpen, setSealed } from '../../scripts/motion/reveal';
 
-  const root = document.getElementById('root')!;
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const q = encodeURIComponent(gidFromUrl());
+  const parts = envelopeParts($('envelope'));
   let L: Lobby;
   let slip: MySlip | null = null;
-  let revealing = false;
+  let state: 'sealed' | 'loading' | 'revealing' | 'open' | 'hidden' = 'sealed';
+  let tl: Timeline | null = null;
 
   const HOW = infoHTML('howInfo', 'How Secret Santa works', 'How Secret Santa works', [
     'You buy one gift for the person shown here, within the budget.',
@@ -41,62 +76,46 @@ import { loadingView } from '../../lib/views';
       'Meanwhile, add a few wishes so your Santa knows what to get.',
     ]);
 
-  const SEAL = `<svg class="seal pulse" viewBox="0 0 70 70" aria-hidden="true"><path d="M35 3c5 0 7 4 11 5s9-1 12 3 1 8 3 11 6 6 5 11-5 6-6 10 1 9-3 12-8 0-11 2-6 6-11 6-7-4-11-5-9 1-12-3-1-8-3-11-6-6-5-11 5-6 6-10-1-9 3-12 8 0 11-2 6-6 11-6z" fill="#C8323A"/><circle cx="35" cy="35" r="20" fill="none" stroke="#8E1F26" stroke-width="2"/><path d="M35 22l3.8 8.3 9 .9-6.8 6 2 8.9L35 41.4l-8 4.7 2-8.9-6.8-6 9-.9z" fill="#F2B33D"/></svg>`;
+  function header() {
+    $('gName').textContent = L.group.name;
+    $('gMeta').textContent = `Budget ${budgetText(L.group.budgetInr, L.group.budgetType)} · Swap day ${L.group.exchangeDate}`;
+    document.title = `My Santa match · ${L.group.name} · Secret Fredrick`;
+  }
 
-  /** The stage is drawn once, so 3D Fredrick keeps running; only the centre and the details below change. */
-  function stage(clip: string, fallback: 'wave' | 'shh' | 'sealed') {
-    if (document.getElementById('center')) {
-      play3D('santa', clip);
-      return;
+  function showWaiting() {
+    $('matchBox').hidden = true;
+    const box = $('waitBox');
+    box.hidden = false;
+    cue('santa', 'Idle');
+    box.innerHTML = !L.me.inDraw
+      ? `<h2 class="santa-caption">You're hosting this one</h2><p class="lead-soft">You're not taking part, so you won't get a match. Everyone else gets theirs when you pick names.</p>`
+      : `<div class="headline-row"><h2 class="santa-caption">Names haven't been picked yet</h2>${NEXT()}</div>
+        <p class="lead-soft">${esc(L.group.organizerName)} picks names once everyone's in. Your match shows up here.</p>
+        <a class="btn btn-cream" href="/g/home?gid=${q}#wishlist">Add to my wishlist</a>`;
+  }
+
+  function showSealed(updated: boolean) {
+    $('waitBox').hidden = true;
+    $('matchBox').hidden = false;
+    $('howSlot').innerHTML = HOW;
+    if (updated) {
+      $('banner').hidden = false;
+      $('banner').innerHTML = `${ICON.info}<span>Someone left, so your match changed. Nobody else's did, and nobody saw yours.</span>`;
     }
-    root.innerHTML = `<header class="page-head"><div><p class="page-kicker">My Santa match</p><h1>${esc(L.group.name)}</h1><p class="muted">Budget ${inr(L.group.budgetInr)} · Swap day ${esc(L.group.exchangeDate)}</p></div></header>
-      <section class="santa-stage" aria-live="polite">${snow(900, 520, 22)}
-        <div class="santa-center" id="center"></div>
-        ${fred3(clip, 300, fallback, 'santa', 'santa-fred')}
-      </section>
-      <div id="details"></div>`;
-    hydrate3D();
-  }
-  const center = (html: string) => (document.getElementById('center')!.innerHTML = html);
-  const details = (html: string) => (document.getElementById('details')!.innerHTML = html);
-
-  function waiting() {
-    stage('Idle', 'wave');
-    if (!L.me.inDraw) {
-      center(`<h1>You're hosting this one</h1><p class="lead-soft">You're not taking part, so you won't get a match. Everyone else gets theirs when you pick names.</p>`);
-      return;
-    }
-    center(`<div class="headline-row"><h1>Names haven't been picked yet</h1>${NEXT()}</div>
-      <p class="lead-soft">${esc(L.group.organizerName)} picks names once everyone's in. Your match shows up here.</p>
-      <a class="btn btn-cream" href="/g/home?gid=${q}#wishlist">Add to my wishlist</a>`);
   }
 
-  function sealed(updated: boolean) {
-    stage('Shh', 'shh');
-    center(`${updated ? `<div class="banner" style="text-align:left">${ICON.info}<span>Someone left, so your match changed. Nobody else's did, and nobody saw yours.</span></div>` : ''}
-      <div class="headline-row"><h1>Your match is sealed</h1>${HOW}</div>
-      <button class="envelope" type="button" id="env" aria-label="Break the seal and see your match">
-        <span class="env-back"></span><span class="env-letter"></span><span class="env-front"></span><span class="env-flap"></span>${SEAL}
-        ${sparkle('-4%', '30%', 20, 0)}${sparkle('100%', '58%', 16, 0.7)}
-      </button>
-      <p class="display" style="font-size:22px">Click the seal to open it</p>
-      <p style="opacity:.85;font-size:14px">🤫 Only you can open this — not even the host.</p>`);
-    details('');
-  }
-
-  function revealed(s: MySlip, first: boolean) {
+  /** Card + details for a fetched match (filled while still sealed: nothing shows until the reveal). */
+  function fill(s: MySlip) {
     const r = s.receiver!;
-    stage('Idle', 'wave');
-    center(`<div class="headline-row"><p class="buying-for">You're buying a gift for</p>${HOW}</div>
-      <p class="match-name">${esc(r.name)}</p>
-      <p class="lead-soft">Someone else in the group is secretly buying for you.</p>
+    $('cardName').textContent = r.name;
+    $('after').innerHTML = `<p class="lead-soft">Someone else in the group is secretly buying for you.</p>
       <dl class="match-facts">
         <div><dt>City</dt><dd>${esc(r.city)}</dd></div>
-        <div><dt>Budget</dt><dd>${inr(s.budgetInr ?? 0)}</dd></div>
+        <div><dt>Budget</dt><dd>${esc(budgetText(s.budgetInr ?? 0, s.budgetType))}</dd></div>
         <div><dt>Buy by</dt><dd>${esc(s.orderBy)}</dd></div>
       </dl>
-      <p class="secret-foot">🤫 Only you can see this — not even the host.</p>`);
-    details(`<div class="santa-reveal">
+      <p class="secret-foot">🤫 Only you can see this — not even the host.</p>`;
+    $('details').innerHTML = `<div class="santa-reveal">
         <section class="card panel" aria-labelledby="rw">
           <h2 id="rw">${esc(r.name)}'s wishlist <span class="count">${r.wishlist.length}</span></h2>
           ${r.wishlist.length ? `<ul class="wish-rows" role="list" style="list-style:none;margin:0;padding:0">${r.wishlist.map((w, i) => `<li class="wish-row" style="grid-template-columns:36px minmax(0,1fr)"><span class="n" aria-hidden="true">${i + 1}</span>${wishText(w).html}</li>`).join('')}</ul>` : `<p class="note">${esc(r.name)} hasn't added wishes yet. Check back closer to swap day.</p>`}
@@ -108,54 +127,117 @@ import { loadingView } from '../../lib/views';
           <p class="muted" style="font-size:15px">Check it against the proof published when names were picked.</p>
           <button class="btn btn-red btn-block" type="button" id="verify">${ICON.shield} Check my match</button>
           <p id="verifyOut" class="muted" style="font-size:14px" aria-live="polite"></p>
-          <button class="btn btn-ghost btn-sm" type="button" id="reseal" style="align-self:flex-start">Hide it again</button>
         </section>
-      </div>`);
-    play3D('santa', first ? 'Celebrate' : 'Idle'); // Celebrate on the first reveal, never Dance
+      </div>`;
   }
 
-  root.addEventListener('click', async (e) => {
-    const t = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
-    if (!t) return;
-    if (t.id === 'env' && !revealing) {
-      revealing = true;
-      // Opening the seal must not move the page: remember where it was and put it back after the swap.
-      const keepY = window.scrollY;
-      const restore = () => window.scrollTo({ top: keepY, behavior: 'instant' as ScrollBehavior });
-      t.classList.add('open');
-      play3D('santa', 'Peek');
-      try {
-        const [s] = await Promise.all([api<MySlip>('GET', `/groups/${q}/me/slip`), new Promise((r) => setTimeout(r, RM ? 0 : 900))]);
-        slip = s;
-        if (s.status !== 'ready') {
-          waiting();
-          return;
-        }
-        revealed(s, true);
-        restore();
-        requestAnimationFrame(restore);
-        confetti();
-      } catch (err) {
-        t.classList.remove('open');
-        play3D('santa', 'Shh');
-        toast(esc((err as Error).message), ICON.info);
-      } finally {
-        revealing = false;
-      }
-    } else if (t.id === 'reseal') {
-      sealed(false);
-    } else if (t.id === 'verify' && slip?.status === 'ready') {
-      const out = document.getElementById('verifyOut')!;
-      try {
-        const rc = await api<Receipt>('GET', `/groups/${q}/receipt`);
-        const v = await verifySlip(slip.code!, slip.giverSub!, slip.receiver!.sub, slip.salt!, rc.hashes);
-        out.innerHTML =
-          v.index >= 0
-            ? `${ICON.check} Yes. It's number ${v.index + 1} of ${v.total} on the <a href="/g/home?gid=${q}#fair">proof list</a>. Nobody changed it.`
-            : "This match isn't on the proof list. Tell your host.";
-      } catch (err) {
-        out.textContent = (err as Error).message;
-      }
+  /** The open resting state (after the reveal, on revisit, after "Show my match"). */
+  function showOpen() {
+    setOpen(parts);
+    $('revealBtn').hidden = true;
+    $('sealNote').hidden = true;
+    $('after').hidden = false;
+    $('details').hidden = false;
+    const hide = $<HTMLButtonElement>('hideBtn');
+    hide.hidden = false;
+    hide.setAttribute('aria-pressed', 'false');
+    state = 'open';
+  }
+
+  function hideMatch() {
+    setSealed(parts);
+    $('after').hidden = true;
+    $('details').hidden = true;
+    $('sealNote').hidden = false;
+    const btn = $<HTMLButtonElement>('revealBtn');
+    btn.hidden = false;
+    btn.textContent = 'Show my match';
+    $('hideBtn').hidden = true;
+    state = 'hidden';
+    cue('santa', 'Shh', { hold: 1.4 });
+    btn.focus();
+  }
+
+  async function reveal() {
+    if (state === 'open' || state === 'loading' || state === 'revealing') return; // no double plays
+    if (state === 'hidden') {
+      // already seen: no ceremony again, just a short crossfade to the open envelope
+      showOpen();
+      cue('santa', 'Idle');
+      animate(parts.env, [{ opacity: 0.4 }, { opacity: 1 }], 'instant');
+      $('hideBtn').focus();
+      return;
+    }
+    state = 'loading';
+    const restore = setBusy($<HTMLButtonElement>('revealBtn'), 'Opening…');
+    let s: MySlip;
+    try {
+      s = await api<MySlip>('GET', `/groups/${q}/me/slip`); // fetch the authorised match before revealing
+    } catch (err) {
+      restore();
+      state = 'sealed';
+      toastError(esc((err as Error).message));
+      return;
+    }
+    restore();
+    if (s.status !== 'ready') {
+      state = 'sealed';
+      showWaiting();
+      return;
+    }
+    slip = s;
+    fill(s);
+    state = 'revealing';
+    $('revealBtn').hidden = true;
+    $('sealNote').hidden = true;
+    const keepY = window.scrollY; // the reveal must not move the page
+    try {
+      tl = revealTimeline(parts, () => {
+        $('after').hidden = false;
+        $('details').hidden = false;
+        animate($('after'), [{ transform: 'translateY(12px)', opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }], 'settle');
+        animate($('details'), [{ transform: 'translateY(12px)', opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }], 'settle');
+      });
+      await tl.play();
+    } catch {
+      /* any animation error: fall through to the final state */
+    }
+    tl = null;
+    showOpen();
+    window.scrollTo({ top: keepY, behavior: 'instant' as ScrollBehavior });
+    $('announce').textContent = `You're buying a gift for ${s.receiver!.name}.`; // one announcement per result
+    $('cardName').focus({ preventScroll: true });
+  }
+
+  // Skip: a click anywhere on the stage, or Esc, jumps straight to the end of the reveal.
+  document.querySelector('.santa-stage')!.addEventListener('click', (e) => {
+    if (state === 'revealing') tl?.skip();
+    else if ((state === 'sealed' || state === 'hidden') && (e.target as HTMLElement).closest('#envelope')) reveal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && state === 'revealing') tl?.skip();
+  });
+  $('revealBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    reveal();
+  });
+  $('hideBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    hideMatch();
+  });
+  $('details').addEventListener('click', async (e) => {
+    const t = (e.target as HTMLElement).closest('button');
+    if (t?.id !== 'verify' || slip?.status !== 'ready') return;
+    const out = $('verifyOut');
+    try {
+      const rc = await api<Receipt>('GET', `/groups/${q}/receipt`);
+      const v = await verifySlip(slip.code!, slip.giverSub!, slip.receiver!.sub, slip.salt!, rc.hashes);
+      out.innerHTML =
+        v.index >= 0
+          ? `${ICON.check} Yes. It's number ${v.index + 1} of ${v.total} on the <a href="/g/home?gid=${q}#fair">proof list</a>. Nobody changed it.`
+          : "This match isn't on the proof list. Tell your host.";
+    } catch (err) {
+      out.textContent = (err as Error).message;
     }
   });
 
@@ -165,13 +247,16 @@ import { loadingView } from '../../lib/views';
     try {
       L = await api<Lobby>('GET', `/groups/${q}/lobby`);
     } catch (e) {
-      root.innerHTML = errorView((e as Error).message);
+      $('root').innerHTML = errorView((e as Error).message);
       hydrate3D();
       return;
     }
-    document.title = `My Santa match · ${L.group.name} · Secret Fredrick`;
+    $('loading').hidden = true;
+    $('page').hidden = false;
+    header();
+    hydrate3D();
     if (!L.group.drawn || !L.me.slipStatus) {
-      waiting();
+      showWaiting();
       if (!L.me.inDraw) return;
       // Wait for names to be picked without a reload.
       const timer = setInterval(async () => {
@@ -180,7 +265,8 @@ import { loadingView } from '../../lib/views';
           L = await api<Lobby>('GET', `/groups/${q}/lobby`);
           if (L.group.drawn && L.me.slipStatus) {
             clearInterval(timer);
-            sealed(L.me.slipStatus === 'updated');
+            showSealed(L.me.slipStatus === 'updated');
+            cue('santa', 'Shh', { hold: 1.4 });
             toast('Names are picked. Your match is sealed and waiting.');
           }
         } catch {
@@ -189,15 +275,17 @@ import { loadingView } from '../../lib/views';
       }, 5000);
       return;
     }
+    showSealed(L.me.slipStatus === 'updated');
     if (L.me.slipStatus === 'opened') {
+      // already revealed: the open envelope, no replay
       const s = await api<MySlip>('GET', `/groups/${q}/me/slip`).catch(() => null);
       if (s?.status === 'ready') {
         slip = s;
-        revealed(s, false);
-        return;
+        fill(s);
+        showOpen();
+        cue('santa', 'Idle');
       }
     }
-    sealed(L.me.slipStatus === 'updated');
   }
   main();
 </script>

@@ -74,7 +74,7 @@ export function fredrick(pose?: Pose | string, size?: number, label?: string, rm
 }
 
 /** 3D Fredrick slot: shows the SVG Fredrick until the 3D model is ready, then fades to the model. */
-export function fred3(anim: string, size: number, fallback?: Pose, key?: string, cls?: string, frame?: number) {
+export function fred3(anim: string, size: number, fallback?: Pose, key?: string, cls?: string, frame?: number, hold?: number) {
   const h = Math.round((size * 250) / 220);
-  return `<div class="fred3d ${cls || ''}" data-anim="${anim}" data-key="${key || anim}"${frame ? ` data-frame="${frame}"` : ''} style="${cls ? '' : `width:${size}px;height:${h}px`}">${fredrick(fallback || 'wave', size)}</div>`;
+  return `<div class="fred3d ${cls || ''}" data-anim="${anim}" data-key="${key || anim}"${frame ? ` data-frame="${frame}"` : ''}${hold ? ` data-hold="${hold}"` : ''} style="${cls ? '' : `width:${size}px;height:${h}px`}">${fredrick(fallback || 'wave', size)}</div>`;
 }

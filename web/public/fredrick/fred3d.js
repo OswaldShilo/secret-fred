@@ -4,10 +4,23 @@
 //
 // Markup: <div class="fred3d" data-anim="Wave" data-key="hero" [data-frame="1.3"]>…svg…</div>
 // API:    window.SF3D.hydrate()            attach to any new .fred3d slots (after the idle start)
-//         window.SF3D.play(key, clip)      switch a slot's clip (crossfades)
-const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const ONE_SHOT = new Set(['WalkIn', 'Peek', 'Celebrate']); // play once, then settle into Idle
+//         window.SF3D.play(key, clip, opts) switch a slot's clip: the clip controller below
+//
+// Clip controller (docs/enhance/motion-spec.md, "Fredrick clips"):
+// - one-shots (Wave, WalkIn, Shh, Peek, Celebrate, Dance) play LoopOnce + clampWhenFinished, then return to Idle;
+// - crossfade 180 ms by default, opts.fade (seconds) for immediate reactions (0.1);
+// - priority Celebrate/Dance > Shh > Wave/Peek > WalkIn/Walk > Think > Idle: a lower-priority cue never cuts off a
+//   higher one-shot that's still playing; it is queued and plays when that one finishes (instead of Idle);
+// - opts.hold (seconds): trimmed playback that stops on a pose (Shh's finger-to-lips) and holds it; anything can
+//   interrupt a held pose.
+// Reduced motion (the OS setting, or localStorage sf-motion=reduce for testing) keeps the static SVG Fredrick.
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches || (() => { try { return localStorage.getItem('sf-motion') === 'reduce'; } catch { return false; } })();
+const ONE_SHOT = new Set(['Wave', 'WalkIn', 'Shh', 'Peek', 'Celebrate', 'Dance']);
+const PRIORITY = { Celebrate: 5, Dance: 5, Shh: 4, Wave: 3, Peek: 3, WalkIn: 2, Walk: 2, Think: 1, Idle: 0 };
+const prio = (c) => PRIORITY[c] ?? 0;
 const FADE = 0.18; // seconds
+/** data-hold="1.4" on a slot: start on a held pose (e.g. Shh with the finger at the lips). */
+const holdOf = (el) => (el.dataset.hold ? { hold: +el.dataset.hold } : {});
 let T, gltfP, running = false, failed = false;
 // Give the browser a turn between the heavy start-up steps, so taps and paints never wait behind one long task.
 const yieldToMain = () => new Promise((r) => setTimeout(r, 0));
@@ -110,12 +123,14 @@ function create(g) {
   shadow.position.set(ctr.x, box.min.y + 0.01, ctr.z);
   mover.add(shadow);
   const cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
-  const it = { canvas, renderer, scene, root, mover, cam, ctr, h, mixer, clips: g.animations, angle: 0.16, tilt: 0.095, cur: null, action: null, w: 0, hh: 0, walk: false, dir: 1, halfW: 1 };
+  const it = { canvas, renderer, scene, root, mover, cam, ctr, h, mixer, clips: g.animations, angle: 0.16, tilt: 0.095, cur: null, action: null, w: 0, hh: 0, walk: false, dir: 1, halfW: 1, holdAt: null, queued: null };
   mixer.addEventListener('finished', (e) => {
     if (e.action === it.action && ONE_SHOT.has(it.cur)) {
-      setAnim(it, 'Idle');
+      const next = it.queued || { clip: 'Idle', opts: {} };
+      it.queued = null;
+      setAnim(it, next.clip, next.opts);
       const el = it.canvas.parentNode;
-      if (el && el.dataset) el.dataset.anim = 'Idle'; // so a later re-render doesn't replay the one-shot
+      if (el && el.dataset) el.dataset.anim = next.clip; // so a later re-render doesn't replay the one-shot
     }
   });
   let start = null;
@@ -135,8 +150,12 @@ function create(g) {
   return it;
 }
 
-function setAnim(it, name) {
-  if (it.cur === name) return;
+/** A one-shot that is still moving (not finished, not a held pose). */
+const busyOneShot = (it) => it.action && ONE_SHOT.has(it.cur) && it.holdAt == null && it.action.isRunning();
+
+function setAnim(it, name, opts = {}) {
+  if (it.cur === name && !opts.restart) return;
+  it.holdAt = opts.hold ?? null;
   const clip = T.AnimationClip.findByName(it.clips, name) || T.AnimationClip.findByName(it.clips, 'Idle') || it.clips[0];
   if (!clip) return;
   const next = it.mixer.clipAction(clip);
@@ -147,7 +166,7 @@ function setAnim(it, name) {
   } else next.setLoop(T.LoopRepeat, Infinity);
   next.enabled = true;
   next.setEffectiveWeight(1);
-  if (it.action && it.action !== next) next.crossFadeFrom(it.action, it.cur ? FADE : 0, false);
+  if (it.action && it.action !== next) next.crossFadeFrom(it.action, it.cur ? (opts.fade ?? FADE) : 0, false);
   next.play();
   it.action = next;
   it.cur = name;
@@ -216,6 +235,8 @@ function loop(now) {
       if (visible.get(el) === false) continue; // paused while offscreen
       fit(it, el);
       it.mixer.update(dt);
+      // trimmed playback: stop on the pose and hold it (paused actions keep their weight)
+      if (it.holdAt != null && it.action && !it.action.paused && it.action.time >= it.holdAt) it.action.paused = true;
       if (it.walk) stepWalk(it, dt);
       draw(it);
     }
@@ -270,7 +291,7 @@ async function attach(el) {
   }
   if (it.canvas.parentNode !== el) el.appendChild(it.canvas);
   it.frame = +el.dataset.frame || 1; // >1 leaves more room around him
-  setAnim(it, el.dataset.anim || 'Idle');
+  setAnim(it, el.dataset.anim || 'Idle', holdOf(el));
   it.w = 0;
   fit(it, el);
   if (!it.compiled) {
@@ -296,7 +317,7 @@ function hydrate() {
   for (const el of document.querySelectorAll('.fred3d')) {
     if (el.dataset.sfObserved) {
       const it = inst.get(el.dataset.key);
-      if (it && el.classList.contains('ready')) setAnim(it, el.dataset.anim || 'Idle');
+      if (it && el.classList.contains('ready')) setAnim(it, el.dataset.anim || 'Idle', holdOf(el));
       continue;
     }
     el.dataset.sfObserved = '1';
@@ -310,12 +331,17 @@ function hydrate() {
     }
 }
 
-function play(key, clip) {
+function play(key, clip, opts = {}) {
   const el = document.querySelector(`.fred3d[data-key="${key}"]`);
-  if (el) el.dataset.anim = clip;
   const it = inst.get(key);
+  if (it && busyOneShot(it) && prio(clip) < prio(it.cur) && !opts.force) {
+    it.queued = { clip, opts }; // e.g. Think during Celebrate: plays when Celebrate finishes
+    return;
+  }
+  if (el) el.dataset.anim = clip;
   if (it) {
-    setAnim(it, clip);
+    it.queued = null;
+    setAnim(it, clip, opts);
     kick();
   }
 }

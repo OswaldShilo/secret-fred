@@ -37,7 +37,10 @@ async function createGroup(event: Event) {
   const sub = callerSub(event);
   const b = parseBody(event);
   const name = str(b.name, 'Group name', LIMITS.groupName);
-  const budgetInr = int(b.budgetInr, 'Budget', 100, 1_000_000);
+  // budgetType 'free': a letter, note or voice message instead of a bought gift (stored as budget 0)
+  if (b.budgetType !== undefined && b.budgetType !== 'inr' && b.budgetType !== 'free') throw badRequest('budgetType must be "inr" or "free"');
+  const budgetType: 'inr' | 'free' = b.budgetType === 'free' ? 'free' : 'inr';
+  const budgetInr = budgetType === 'free' ? 0 : int(b.budgetInr, 'Budget', 100, 1_000_000);
   const exchangeDate = str(b.exchangeDate, 'Exchange date', 20);
   const expected = b.expected === undefined ? 8 : int(b.expected, 'Group size', LIMITS.minMembers, LIMITS.maxExpected);
   if (b.includeMe !== undefined && typeof b.includeMe !== 'boolean') throw badRequest('includeMe must be true or false');
@@ -54,6 +57,7 @@ async function createGroup(event: Event) {
       ...K.meta(gid),
       name,
       budgetInr,
+      budgetType,
       exchangeDate,
       code,
       organizerSub: sub,
@@ -70,7 +74,7 @@ async function createGroup(event: Event) {
     try {
       await transact([
         tx.put(
-          { ...K.code(code), gid, name, organizerName, size: 1, budgetInr, exchangeDate, locked: false },
+          { ...K.code(code), gid, name, organizerName, size: 1, budgetInr, budgetType, exchangeDate, locked: false },
           'attribute_not_exists(PK)',
         ),
         tx.put(meta),
@@ -96,7 +100,7 @@ async function previewCode(event: Event) {
   if (!CODE_RE.test(code)) throw notFound('No group with that code');
   const item = await get<Record<string, unknown>>(K.code(code));
   if (!item) throw notFound('No group with that code');
-  const { gid, name, organizerName, size, budgetInr, exchangeDate, locked } = item;
+  const { gid, name, organizerName, size, budgetInr, budgetType, exchangeDate, locked } = item;
   // The target size, for "3 of 10 joined", and the host's city, to preselect on the join form. Both are
   // public on the invite already (the host's name is shown; their city is what friends would pick anyway).
   const meta = await get<MetaItem>(K.meta(String(gid)));
@@ -110,6 +114,7 @@ async function previewCode(event: Event) {
     size,
     expected: meta?.expected ?? null,
     budgetInr,
+    budgetType: budgetType === 'free' ? 'free' : 'inr',
     exchangeDate,
     locked: !!locked,
   });
@@ -201,6 +206,7 @@ function publicGroup(gid: string, m: MetaItem) {
     gid,
     name: m.name,
     budgetInr: m.budgetInr,
+    budgetType: m.budgetType === 'free' ? 'free' : 'inr',
     exchangeDate: m.exchangeDate,
     code: m.code,
     organizerName: m.organizerName,

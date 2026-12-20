@@ -1,0 +1,20 @@
+---
+// The match envelope: docs/enhance/motion-spec.md moment 6. Snow Cream paper, the wax seal on the flap's tip.
+// Layers (z): back 1, open flap 2, card 3, front pocket 4, closed flap 5, seal halves 6, confetti 7.
+// The flap has an outer and an inner face (backface hidden), so rotating it 0→180° shows the inside.
+// data-state="sealed" | "open" sets the resting states in CSS; scripts/motion/reveal.ts animates between them.
+// The card's content comes from the slot (filled in only after the match has been fetched).
+import WaxSeal from './WaxSeal.astro';
+interface Props { id?: string }
+const { id = 'envelope' } = Astro.props;
+---
+<div class="envelope-wrap" data-motion>
+  <div class="envelope" id={id} data-state="sealed">
+    <div class="env-back"></div>
+    <div class="env-card" data-part="card"><slot /></div>
+    <div class="env-pocket"></div>
+    <div class="env-flap" data-part="flap"><span class="flap-face flap-outer"></span><span class="flap-face flap-inner"></span></div>
+    <WaxSeal split id={`${id}-seal`} cls="env-seal" size={64} />
+    <div class="confetti-layer" data-part="confetti" aria-hidden="true"></div>
+  </div>
+</div>

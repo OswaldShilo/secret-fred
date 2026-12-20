@@ -13,6 +13,8 @@ export interface Group {
   gid: string;
   name: string;
   budgetInr: number;
+  /** 'free': a letter, note or voice message, budgetInr 0. Missing on groups made before it existed. */
+  budgetType?: 'inr' | 'free';
   exchangeDate: string;
   code: string;
   organizerSub: string;

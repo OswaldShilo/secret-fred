@@ -1,0 +1,14 @@
+/* Motion tokens: docs/enhance/motion-spec.md, "Tokens". Every duration/easing in CSS and JS comes from here
+   (JS mirror: src/scripts/motion/core.ts). reduced-motion.css drops the durations to 0. */
+:root {
+  --motion-instant: 100ms;
+  --motion-quick: 180ms;
+  --motion-settle: 320ms;
+  --motion-pop: 400ms;
+  --motion-ceremony: 640ms;
+  --ease-instant: cubic-bezier(.20, 0, 0, 1);
+  --ease-quick: cubic-bezier(.20, 0, 0, 1);
+  --ease-settle: cubic-bezier(.22, 1, .36, 1);
+  --ease-pop: cubic-bezier(.34, 1.42, .64, 1);
+  --ease-ceremony: cubic-bezier(.65, 0, .35, 1);
+}

@@ -15,7 +15,7 @@ export function getStaticPaths() {
   import { api, ApiError, type CodePreview } from '../../lib/api';
   import { currentUser } from '../../lib/auth';
   import { emailStepHTML, mountEmailStep } from '../../lib/emailStep';
-  import { defaultCity, inr, joinedOf, people } from '../../lib/format';
+  import { budgetText, defaultCity, joinedOf, people } from '../../lib/format';
   import { fred3, fredrick } from '../../lib/fredrick';
   import { getProfile, myGroups, rememberName } from '../../lib/groups';
   import { memberRedirect } from '../../lib/route';
@@ -47,7 +47,7 @@ export function getStaticPaths() {
         <dl class="facts">
           <div><dt>Host</dt><dd>${esc(g.organizerName)}</dd></div>
           <div><dt>Joined</dt><dd>${esc(joined)}</dd></div>
-          <div><dt>Budget</dt><dd>${inr(g.budgetInr)}</dd></div>
+          <div><dt>Budget</dt><dd>${esc(budgetText(g.budgetInr, g.budgetType))}</dd></div>
           <div><dt>Swap day</dt><dd>${esc(g.exchangeDate)}</dd></div>
         </dl>
       </section>

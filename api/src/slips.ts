@@ -28,6 +28,7 @@ async function mySlip(event: Event) {
       address: receiver.address ?? '',
     },
     budgetInr: meta.budgetInr,
+    budgetType: meta.budgetType === 'free' ? 'free' : 'inr',
     orderBy: orderBy(receiver.city),
     // What "Verify my slip" needs: hash = sha256(code|giver|receiver|salt)
     code: meta.code,

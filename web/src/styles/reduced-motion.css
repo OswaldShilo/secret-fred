@@ -1,0 +1,17 @@
+/* Reduced motion (global): docs/enhance/motion-spec.md. Tokens drop to 0 ms, [data-motion] animations and
+   transitions are off, no hover transforms, confetti is replaced by static gold stars. Every outcome still shows
+   (the JS jumps straight to final states: scripts/motion/core.ts). Applies with the OS setting, or with
+   <html class="reduce-motion"> (set from localStorage sf-motion=reduce, for testing). */
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-instant: 0ms; --motion-quick: 0ms; --motion-settle: 0ms; --motion-pop: 0ms; --motion-ceremony: 0ms; }
+  [data-motion], [data-motion] * { animation: none !important; transition: none !important; }
+  .btn:hover, .btn:active, .envelope-wrap:hover .envelope { transform: none !important; }
+  .confetti-layer > * { display: none !important; }
+  .confetti-layer .static-star { display: block !important; }
+}
+.reduce-motion { --motion-instant: 0ms; --motion-quick: 0ms; --motion-settle: 0ms; --motion-pop: 0ms; --motion-ceremony: 0ms; }
+.reduce-motion [data-motion], .reduce-motion [data-motion] * { animation: none !important; transition: none !important; }
+.reduce-motion .btn:hover, .reduce-motion .btn:active, .reduce-motion .envelope-wrap:hover .envelope { transform: none !important; }
+.reduce-motion .confetti-layer > * { display: none !important; }
+.reduce-motion .confetti-layer .static-star { display: block !important; }
+.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation-duration: 0ms !important; transition-duration: 0ms !important; }

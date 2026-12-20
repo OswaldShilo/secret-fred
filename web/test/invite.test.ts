@@ -38,3 +38,11 @@ describe('pairChoices', () => {
     expect(pairChoices(ms, '')).toHaveLength(3);
   });
 });
+
+describe('inviteMessage (free budget)', () => {
+  it('says it is a free gift instead of ₹0', () => {
+    const m = inviteMessage({ name: 'Office', budgetInr: 0, budgetType: 'free', exchangeDate: 'Fri 25 Dec', code: 'ABC123' }, 'https://x.test/join/ABC123');
+    expect(m).toContain('Free gift: a letter, note or voice message, swap day Fri 25 Dec');
+    expect(m).not.toContain('₹0');
+  });
+});

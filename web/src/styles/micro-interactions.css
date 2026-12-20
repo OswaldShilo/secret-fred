@@ -1,0 +1,38 @@
+/* Everyday motion: docs/enhance/motion-spec.md section 8 (buttons, toasts, chips). Transform + opacity only.
+   Hover lifts only where there is a real pointer. Loaded after brand.css/app.css so it wins. */
+
+/* ---- buttons ---- */
+.btn {
+  transition:
+    transform var(--motion-settle) var(--ease-settle),
+    background-color var(--motion-quick) var(--ease-quick),
+    box-shadow var(--motion-quick) var(--ease-quick);
+}
+@media (hover: hover) and (pointer: fine) {
+  .btn:not([disabled]):not([aria-busy='true']):hover { transform: translateY(-2px); transition-duration: var(--motion-quick), var(--motion-quick), var(--motion-quick); }
+}
+.btn:not([disabled]):active { transform: scale(.975); transition-duration: var(--motion-instant); transition-timing-function: var(--ease-instant); }
+.btn:focus-visible { outline: 3px solid var(--pine); outline-offset: 4px; }
+/* loading: the label crossfades to the busy label (setBusy() in scripts/motion/core.ts) */
+.btn .btn-label { display: inline-flex; align-items: center; gap: 8px; transition: opacity var(--motion-quick) var(--ease-quick); }
+.btn[aria-busy='true'] { cursor: progress; }
+.btn .btn-check { display: inline-grid; animation: pop-in var(--motion-pop) var(--ease-pop) both; }
+
+/* ---- toasts: bottom-right, 24 px margin ---- */
+.toasts { left: auto; right: 24px; bottom: 24px; transform: none; width: min(420px, calc(100% - 48px)); align-items: stretch; }
+.toast { animation: toast-in var(--motion-settle) var(--ease-settle) both; }
+.toast .dot { animation: pop-in var(--motion-quick) var(--ease-pop) 80ms both; }
+.toast.out { opacity: 0; transform: translateY(6px); transition: opacity var(--motion-quick) var(--ease-quick), transform var(--motion-quick) var(--ease-quick); }
+.toast-error { background: #3b1414; }
+.toast-close { margin-left: auto; width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--cream); cursor: pointer; display: grid; place-items: center; flex-shrink: 0; }
+.toast-close:hover { background: rgba(255, 248, 239, .12); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(12px); } }
+@keyframes pop-in { from { opacity: 0; transform: scale(.8); } }
+@media (max-width: 520px) { .toasts { right: 16px; left: 16px; width: auto; bottom: 16px; } }
+
+/* ---- chips (wizard picks): hover overlay, select pop, gold check ---- */
+.pick span { position: relative; transition: border-color var(--motion-quick) var(--ease-quick), background-color var(--motion-quick) var(--ease-quick), color var(--motion-quick) var(--ease-quick); }
+.pick input:checked + span { animation: chip-select var(--motion-pop) var(--ease-pop); }
+.pick input:checked + span::before { content: '✓'; display: inline-block; margin-right: 6px; font-weight: 800; color: var(--gold-d); animation: chip-check var(--motion-quick) var(--ease-pop) both; }
+@keyframes chip-select { from { transform: scale(.96); } }
+@keyframes chip-check { from { opacity: 0; transform: scale(.7); } }

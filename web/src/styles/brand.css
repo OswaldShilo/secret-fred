@@ -106,16 +106,6 @@ tr:last-child td{border-bottom:0}
 .wish-item .link{color:var(--pine-2)}
 
 /* envelope */
-.envelope{position:relative;width:100%;max-width:340px;aspect-ratio:340/230;margin:6px auto 0;border:0;padding:0;background:transparent;cursor:pointer;perspective:900px}
-.env-back{position:absolute;inset:0;border-radius:18px;background:#F7E9D4;box-shadow:0 18px 40px rgba(0,0,0,.25)}
-.env-front{position:absolute;inset:0;border-radius:18px;background:linear-gradient(#FFF4E6,#FFF4E6);clip-path:polygon(0 30%,50% 62%,100% 30%,100% 100%,0 100%)}
-.env-flap{position:absolute;left:0;right:0;top:0;height:62%;background:#F5E3C8;clip-path:polygon(0 0,100% 0,50% 100%);transform-origin:top center;transition:transform .6s cubic-bezier(.3,.7,.2,1);border-radius:18px 18px 0 0;z-index:2}
-.env-letter{position:absolute;left:8%;right:8%;top:10%;bottom:10%;border-radius:12px;background:#fff;transition:transform .6s cubic-bezier(.3,.7,.2,1) .25s;z-index:1}
-.seal{position:absolute;left:50%;top:62%;width:70px;height:70px;margin:-35px 0 0 -35px;z-index:3;transition:transform .35s ease,opacity .35s ease}
-.envelope:hover .seal{transform:scale(1.06) rotate(-6deg)}
-.envelope.open .env-flap{transform:rotateX(180deg);z-index:0}
-.envelope.open .seal{transform:scale(0) rotate(40deg);opacity:0}
-.envelope.open .env-letter{transform:translateY(-38%)}
 .pulse{animation:pulse 1.8s ease-in-out infinite}
 @keyframes pulse{50%{transform:scale(1.07)}}
 .sparkle{position:absolute;animation:twinkle 1.6s ease-in-out infinite}
@@ -235,7 +225,6 @@ code{overflow-wrap:anywhere}
   .btn-ghost:hover{background:transparent}
   .btn-pine:hover{background:var(--pine)}
   .icon-btn:hover{background:transparent;color:var(--muted)}
-  .envelope:hover .seal{transform:none}
   .my-groups a:hover{border-color:var(--line)}
 }
 .btn:active{transform:scale(.97)}

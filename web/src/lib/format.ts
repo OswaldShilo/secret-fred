@@ -56,3 +56,13 @@ export function defaultCity(profileCity: string | undefined, hostCity: string | 
   for (const c of [profileCity, hostCity]) if (c && cities.includes(c)) return c;
   return '';
 }
+
+export const FREE_GIFT = 'Free gift: a letter, note or voice message';
+/** Wherever the budget shows: "₹800", or for a free group "Free gift: a letter, note or voice message". */
+export function budgetText(amount: number, type?: string | null): string {
+  return type === 'free' ? FREE_GIFT : inr(amount);
+}
+/** In a sentence or chip: "Budget ₹800", or the free-gift line on its own. */
+export function budgetLabel(amount: number, type?: string | null): string {
+  return type === 'free' ? FREE_GIFT : `Budget ${inr(amount)}`;
+}
