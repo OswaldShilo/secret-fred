@@ -3,7 +3,7 @@ Transform: AWS::Serverless-2016-10-31
 Description: >
   Secret Fredrick - Secret Santa where even the organizer can't peek.
   Cognito (Essentials, email one-time codes via SES) + HTTP API with a JWT authorizer
-  + 3 Lambda functions + one DynamoDB table.
+  + 4 API Lambda functions and a Cognito email-sender Lambda + one DynamoDB table.
 
 Parameters:
   SesIdentityArn:
@@ -416,6 +416,39 @@ Resources:
         Banner:
           - "js=import { createRequire } from 'module'; const require = createRequire(import.meta.url);"
 
+  ChatFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: two-way masked Secret Santa chats with scheduled identity reveal
+      Handler: chat.handler
+      LoggingConfig: { LogGroup: !Ref ChatLogs, LogFormat: Text }
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:Query
+                - dynamodb:UpdateItem
+              Resource: !GetAtt Table.Arn
+      Events:
+        ListChats: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: GET, Path: '/groups/{gid}/me/chats' } }
+        GetChatMessages: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: GET, Path: '/groups/{gid}/me/chats/{threadId}/messages' } }
+        PostChatMessage: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: '/groups/{gid}/me/chats/{threadId}/messages' } }
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        OutExtension: [.js=.mjs]
+        Target: es2022
+        Platform: node
+        Minify: true
+        Sourcemap: true
+        EntryPoints: [chat.ts]
+        Banner:
+          - "js=import { createRequire } from 'module'; const require = createRequire(import.meta.url);"
+
   # ---------- logs and alarms ----------
   # Named log groups so retention is set here (the default /aws/lambda/<fn> groups keep logs forever).
   GroupsLogs:
@@ -427,6 +460,9 @@ Resources:
   SlipsLogs:
     Type: AWS::Logs::LogGroup
     Properties: { LogGroupName: !Sub '/aws/lambda/${AWS::StackName}/slips', RetentionInDays: 14 }
+  ChatLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub '/aws/lambda/${AWS::StackName}/chat', RetentionInDays: 14 }
 
   AlarmTopic:
     Type: AWS::SNS::Topic
@@ -494,6 +530,21 @@ Resources:
       Namespace: AWS/Lambda
       MetricName: Errors
       Dimensions: [{ Name: FunctionName, Value: !Ref SlipsFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasAlarmEmail, [!Ref AlarmTopic], !Ref AWS::NoValue]
+  ChatErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${AWS::StackName}-chat-errors
+      AlarmDescription: The chat Lambda threw (any error in 5 minutes)
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref ChatFunction }]
       Statistic: Sum
       Period: 300
       EvaluationPeriods: 1

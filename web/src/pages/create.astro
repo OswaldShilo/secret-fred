@@ -116,7 +116,7 @@ import { snow } from '../lib/ui';
     if (n === 4)
       return `<h1 class="wiz-q">When do you swap gifts?</h1>
         ${chips('date', DATES.map((x) => [x, x === 'other' ? 'Other' : x]), d.date)}
-        <div class="field" id="dateOtherF" ${d.date === 'other' ? '' : 'hidden'}><label for="wDate">Date</label><input class="input" id="wDate" maxlength="20" value="${esc(d.dateOther)}" placeholder="Sat 2 Jan"></div>`;
+        <div class="field" id="dateOtherF" ${d.date === 'other' ? '' : 'hidden'}><label for="wDate">Swap date</label><input class="input" id="wDate" type="date" value="${esc(d.dateOther)}"></div>`;
     if (n === 5)
       return `<h1 class="wiz-q">And you're the host?</h1>
         <div class="wiz-fields">

@@ -5,6 +5,7 @@ import { FakeDb } from './fakeDb';
 import { handler as groups } from '../src/groups';
 import { handler as draw } from '../src/draw';
 import { handler as slips } from '../src/slips';
+import { handler as chat } from '../src/chat';
 
 new FakeDb();
 process.env.DEMO_MODE = 'true';
@@ -15,6 +16,9 @@ const routes: [string, string, (e: any) => Promise<any>][] = [
   ['GET', '/me/groups', groups], ['POST', '/groups/{gid}/demo/members', groups],
   ['POST', '/groups/{gid}/draw', draw], ['DELETE', '/groups/{gid}/members/{sub}', draw],
   ['GET', '/groups/{gid}/me/slip', slips], ['GET', '/groups/{gid}/receipt', slips],
+  ['GET', '/groups/{gid}/me/chats', chat],
+  ['GET', '/groups/{gid}/me/chats/{threadId}/messages', chat],
+  ['POST', '/groups/{gid}/me/chats/{threadId}/messages', chat],
 ];
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization,content-type', 'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS' };
 http.createServer(async (req, res) => {

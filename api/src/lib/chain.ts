@@ -1,5 +1,5 @@
 // Everything that reads or writes SLIP# / HASH# items lives here (plus slips.ts for GET /me/slip).
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { commitHash, cyclesOf, receiptRoot, type Exclusion, type Pairs } from '@secret-fredrick/shared';
 import {
   K,
@@ -9,6 +9,7 @@ import {
   query,
   tx,
   update,
+  type ChatThreadItem,
   type MemberItem,
   type MetaItem,
   type SlipItem,
@@ -60,6 +61,31 @@ export async function sealSlip(
 /** Hash items carry no giver: the receipt endpoint can never say who holds which hash. */
 export const hashItem = (gid: string, hash: string) => ({ ...K.hash(gid, hash), hash });
 
+function chatThread(
+  gid: string,
+  santaSub: string,
+  gifteeSub: string,
+  drawVersion: number,
+  revealAt: string | null,
+): ChatThreadItem {
+  const threadId = randomUUID();
+  return {
+    ...K.thread(gid, threadId),
+    threadId,
+    santaSub,
+    gifteeSub,
+    drawVersion,
+    revealAt,
+    archived: false,
+    createdAt: Date.now(),
+  };
+}
+
+async function activeChatThreads(gid: string): Promise<ChatThreadItem[]> {
+  const items = await query<ChatThreadItem>(`GROUP#${gid}`, 'CHAT#');
+  return items.filter((item) => item.SK.endsWith('#META') && !item.archived);
+}
+
 /** Receipt root over the full set of slips after a change. */
 export async function rootFor(slips: Iterable<{ hash: string }>): Promise<string> {
   return receiptRoot([...slips].map((s) => s.hash));
@@ -97,6 +123,15 @@ export async function repairItems(opts: {
     items.push(tx.put(slip), tx.put(hashItem(gid, slip.hash)));
     if (g !== freshGiver) items.push(tx.update(K.member(gid, g), { slipStatus: 'updated' }, { mustExist: true }));
   }
+  const affectedGivers = new Set([...changed, ...(removedGiver ? [removedGiver] : [])]);
+  const oldThreads = await activeChatThreads(gid);
+  for (const thread of oldThreads) {
+    if (affectedGivers.has(thread.santaSub))
+      items.push(tx.update(K.thread(gid, thread.threadId), { archived: true }, { mustExist: true }));
+  }
+  for (const giverSub of changed)
+    items.push(tx.put(chatThread(gid, giverSub, newPairs[giverSub], version, meta.exchangeDate || null)));
+
   const metaSet = {
     drawVersion: version,
     receipt: await rootFor(finalSlips.values()),
@@ -129,7 +164,12 @@ export async function writeFullDraw(opts: {
   const deletes = [...oldSlips.values()].flatMap((s) =>
     s.giverSub in pairs ? [K.hash(gid, s.hash)] : [K.slip(gid, s.giverSub), K.hash(gid, s.hash)],
   );
-  await batchWrite([...slips, ...slips.map((s) => hashItem(gid, s.hash))], deletes);
+  const oldThreads = await activeChatThreads(gid);
+  const archivedThreads = oldThreads.map((thread) => ({ ...thread, archived: true }));
+  const newThreads = Object.entries(pairs).map(([giverSub, receiverSub]) =>
+    chatThread(gid, giverSub, receiverSub, version, meta.exchangeDate || null),
+  );
+  await batchWrite([...slips, ...slips.map((s) => hashItem(gid, s.hash)), ...archivedThreads, ...newThreads], deletes);
   for (const g of Object.keys(pairs)) await update(K.member(gid, g), { slipStatus: status }, { mustExist: true });
   // 3) publish the receipt
   const receipt = await rootFor(slips);
@@ -145,6 +185,10 @@ export async function clearDraw(gid: string, oldSlips: Map<string, SlipItem>, ex
     { drawVersion: expectedVersion + 1, drawn: false, receipt: '', cycleLengths: [] },
     { cond: { drawVersion: expectedVersion } },
   );
-  const deletes = [...oldSlips.values()].flatMap((s) => [K.slip(gid, s.giverSub), K.hash(gid, s.hash)]);
+  const chatItems = await query<{ PK: string; SK: string }>(`GROUP#${gid}`, 'CHAT#');
+  const deletes = [
+    ...[...oldSlips.values()].flatMap((s) => [K.slip(gid, s.giverSub), K.hash(gid, s.hash)]),
+    ...chatItems.map(({ PK, SK }) => ({ PK, SK })),
+  ];
   await batchWrite([], deletes);
 }
