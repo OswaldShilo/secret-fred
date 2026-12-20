@@ -413,3 +413,37 @@ describe('demo routes', () => {
     }
   });
 });
+
+describe('free budget (a letter, note or voice message)', () => {
+  const mk = (body: Record<string, unknown>) =>
+    call('POST /groups', { sub: ORG, body: { name: 'Free test', exchangeDate: 'Dec 25', expected: 8, organizerName: 'Priya', city: 'Pune', ...body } });
+
+  it('stores budget 0 with type "free" and returns it on the lobby and the code preview', async () => {
+    const c = await mk({ budgetType: 'free' });
+    expect(c.status).toBe(201);
+    const l = await call('GET /groups/{gid}/lobby', { sub: ORG, params: { gid: c.body.gid } });
+    expect(l.body.group.budgetInr).toBe(0);
+    expect(l.body.group.budgetType).toBe('free');
+    const p = await call('GET /codes/{code}', { params: { code: c.body.code } });
+    expect(p.body.budgetType).toBe('free');
+    expect(p.body.budgetInr).toBe(0);
+  });
+
+  it('defaults to "inr" and still requires at least ₹100', async () => {
+    const c = await mk({ budgetInr: 800 });
+    const l = await call('GET /groups/{gid}/lobby', { sub: ORG, params: { gid: c.body.gid } });
+    expect(l.body.group.budgetType).toBe('inr');
+    expect((await mk({ budgetInr: 0 })).status).toBe(400);
+    expect((await mk({ budgetType: 'gold', budgetInr: 800 })).status).toBe(400);
+  });
+
+  it('the slip carries the type to the giver', async () => {
+    const c = await mk({ budgetType: 'free' });
+    const gid = c.body.gid;
+    for (const [sub, name, city] of FRIENDS.slice(0, 3)) await call('POST /groups/{gid}/join', { sub, params: { gid }, body: { name, city } });
+    expect((await call('POST /groups/{gid}/draw', { sub: ORG, params: { gid } })).status).toBe(200);
+    const s = await call('GET /groups/{gid}/me/slip', { sub: FRIENDS[0][0], params: { gid } });
+    expect(s.body.budgetType).toBe('free');
+    expect(s.body.budgetInr).toBe(0);
+  });
+});

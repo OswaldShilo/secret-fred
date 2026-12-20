@@ -45,6 +45,8 @@ export interface GroupInfo {
   gid: string;
   name: string;
   budgetInr: number;
+  /** 'free': a letter, note or voice message (budgetInr 0). Older API versions don't send it. */
+  budgetType?: 'inr' | 'free';
   exchangeDate: string;
   code: string;
   organizerName: string;
@@ -84,6 +86,7 @@ export interface CodePreview {
   /** the host's city, preselected on the join form; older API versions don't send it */
   organizerCity?: string | null;
   budgetInr: number;
+  budgetType?: 'inr' | 'free';
   exchangeDate: string;
   locked: boolean;
 }
@@ -102,6 +105,7 @@ export interface MySlip {
   updated?: boolean;
   receiver?: { sub: string; name: string; city: string; wishlist: string[]; address: string };
   budgetInr?: number;
+  budgetType?: 'inr' | 'free';
   orderBy?: string;
   code?: string;
   giverSub?: string;

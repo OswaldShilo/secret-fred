@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultCity, drawBlocker, exchangeTime, inr, inviteKicker, joinedOf, people, plural } from '../src/lib/format';
+import { FREE_GIFT, budgetLabel, budgetText, defaultCity, drawBlocker, exchangeTime, inr, inviteKicker, joinedOf, people, plural } from '../src/lib/format';
 
 describe('plurals', () => {
   it('1 person, 0/3 people', () => {
@@ -68,5 +68,14 @@ describe('default city on /join', () => {
   it('is empty (nothing preselected) when neither is a known city — never silently the first one', () => {
     expect(defaultCity('', undefined, CITIES)).toBe('');
     expect(defaultCity('Atlantis', 'Gotham', CITIES)).toBe('');
+  });
+});
+
+describe('free budget', () => {
+  it('shows the free-gift line wherever the budget shows', () => {
+    expect(budgetText(0, 'free')).toBe('Free gift: a letter, note or voice message');
+    expect(budgetLabel(0, 'free')).toBe(FREE_GIFT);
+    expect(budgetText(800, 'inr')).toBe(inr(800));
+    expect(budgetLabel(800)).toBe(`Budget ${inr(800)}`); // older groups have no type
   });
 });
