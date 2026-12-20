@@ -1,6 +1,6 @@
 // Real, scannable QR with rounded dots and rounded finder eyes, ported from qrSVG() in reference/index.html.
 // No logo in the middle (every module is drawn), finder corner radius 0.8 module, 4-module quiet zone.
-// It encodes the real join URL, the same one Copy link and WhatsApp share. Uses qrcode-generator 1.4.4, byte-identical to reference/vendor/qrcode.js.
+// It encodes the real join URL, the same one Copy link and WhatsApp share. Uses qrcode-generator 1.4.4, byte-identical to web/public/vendor/qrcode.js.
 import qrcode from 'qrcode-generator';
 import { esc } from './ui';
 
