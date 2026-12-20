@@ -20,6 +20,8 @@ export function getStaticPaths() {
   import { getProfile, myGroups, rememberName } from '../../lib/groups';
   import { memberRedirect } from '../../lib/route';
   import { ICON, esc, hydrate3D, snow, sparkle, toast } from '../../lib/ui';
+  import { reduced } from '../../scripts/motion/core';
+  import { joinedTimeline } from '../../scripts/motion/join';
 
   const root = document.getElementById('joinRoot')!;
   const fromPath = location.pathname.match(/\/join\/([^/]+)/)?.[1] ?? '';
@@ -64,6 +66,21 @@ export function getStaticPaths() {
     </div>`;
   }
 
+  /** The joined state: the old form (fading), an envelope with your name card, your seat, "You're in!". */
+  function joinedHTML(old: string, name: string, city: string) {
+    return `<div class="join-stage" data-motion>
+      <div class="join-form-old" aria-hidden="true" inert>${old.replace(/\sid="[^"]*"/g, '')}</div>
+      <div class="join-env envelope" data-state="sealed" aria-hidden="true">
+        <div class="env-back"></div>
+        <div class="env-card"><b>${esc(name)}</b><small>${esc(city)}</small></div>
+        <div class="env-pocket"></div>
+        <div class="env-flap"><span class="flap-face flap-outer"></span><span class="flap-face flap-inner"></span></div>
+      </div>
+      <span class="join-seat" aria-hidden="true">${esc(name.trim().charAt(0).toUpperCase())}</span>
+      <p class="join-in" role="status">You're in!</p>
+    </div>`;
+  }
+
   async function join(g: CodePreview, name: string, city: string) {
     try {
       const r = await api<{ already: boolean; lateJoin: boolean; changedSlips: number }>('POST', `/groups/${g.gid}/join`, { name, city });
@@ -79,7 +96,18 @@ export function getStaticPaths() {
           ? 'Welcome! Names were already picked, so Fredrick fitted you in. Only one other match changed.'
           : `Welcome to ${esc(g.name)}! Add a few wishes next.`,
       );
-      location.href = '/g/home?gid=' + encodeURIComponent(g.gid) + '#wishlist';
+      const next = '/g/home?gid=' + encodeURIComponent(g.gid) + '#wishlist';
+      // Moment 3B: the join envelope. Navigation starts at 960 ms whatever the animation is doing.
+      try {
+        const panel = document.getElementById('joinPanel');
+        if (panel) {
+          panel.innerHTML = joinedHTML(panel.innerHTML, name, city);
+          joinedTimeline(panel).play();
+        }
+      } catch {
+        /* the animation is a nicety: go on regardless */
+      }
+      setTimeout(() => (location.href = next), reduced() ? 700 : 960);
     } catch (e) {
       const err = e as ApiError;
       if (err.body?.locked) {
