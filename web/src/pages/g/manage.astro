@@ -14,10 +14,10 @@ import { loadingView } from '../../lib/views';
   import { api, ApiError, gidFromUrl, type DrawResponse, type Lobby, type LobbyMember } from '../../lib/api';
   import { inviteMessage, joinLink as joinLinkFor, pairChoices } from '../../lib/invite';
   import { requireAuth } from '../../lib/auth';
-  import { drawBlocker, joinedOf, people, plural } from '../../lib/format';
+  import { drawBlocker, inr, joinedOf, people, plural } from '../../lib/format';
   import { fred3, fredrick, type Pose } from '../../lib/fredrick';
   import { qrSVG } from '../../lib/qr';
-  import { ICON, RM, avatar, esc, hydrate3D, listNames, ringSVG, sleep, snow, toast } from '../../lib/ui';
+  import { ICON, RM, avatar, confirmDialog, esc, hydrate3D, listNames, ringSVG, sleep, snow, toast, toastUndo } from '../../lib/ui';
   import { demoTools, errorView, organizersOnly } from '../../lib/views';
 
   type Stuck = Extract<DrawResponse, { ok: false }>['stuck'];
@@ -30,6 +30,8 @@ import { loadingView } from '../../lib/views';
   let drawing = false;
   let busy = false;
   let flashPose: Pose | null = null;
+  /** members whose removal is waiting out the 5 s Undo window */
+  const pendingRemoval = new Set<string>();
 
   const nameOf = (sub: string) => L.members.find((m) => m.sub === sub)?.name ?? '?';
   const excl = () => L.exclusions ?? [];
@@ -51,7 +53,7 @@ import { loadingView } from '../../lib/views';
             : m.slipStatus === 'opened'
               ? '<span class="chip chip-ok">Seen</span>'
               : '<span class="chip">Not seen yet</span>';
-        return `<tr data-row="${esc(m.sub)}"><td><span class="who">${avatar(m)}<span>${esc(m.name)}${m.isOrganizer ? ' <span class="role role-org">Host</span>' : ''}<span class="who-city">${esc(m.city)}</span></span></span></td>
+        return `<tr data-row="${esc(m.sub)}" class="${pendingRemoval.has(m.sub) ? 'row-pending' : ''}"><td><span class="who">${avatar(m)}<span>${esc(m.name)}${m.isOrganizer ? ' <span class="role role-org">Host</span>' : ''}<span class="who-city">${esc(m.city)}</span></span></span></td>
       <td data-label="Wishlist">${m.ready ? '<span class="chip chip-ok">' + ICON.check + ' Ready</span>' : '<span class="chip chip-warn">Pending</span>'}</td>
       <td data-label="Never pairs with">${ex.length ? `<span class="muted" style="white-space:nowrap">${ex.slice(0, 2).map((x) => esc(nameOf(x))).join(', ')}${ex.length > 2 ? ` <b>+${ex.length - 2}</b>` : ''}</span>` : '<span class="muted">None</span>'}</td>
       <td data-label="Match">${match}</td>
@@ -103,7 +105,7 @@ import { loadingView } from '../../lib/views';
       <button class="btn btn-red btn-block" type="button" id="run" ${blocker ? 'disabled aria-describedby="drawWhy"' : ''}>${ICON.shuffle} Pick names</button>
       ${blocker ? `<p class="draw-reason" id="drawWhy">${esc(blocker)}</p>` : ''}`;
     root.innerHTML = `<header class="page-head">
-      <div><p class="page-kicker">Host</p><h1>${esc(G.name)}</h1><p class="muted">${joinedOf(n, G.expected)} · Budget ₹${G.budgetInr} · Swap day ${esc(G.exchangeDate)} · Code <b>${G.code}</b></p></div>
+      <div><p class="page-kicker">Host</p><h1>${esc(G.name)}</h1><p class="muted">${joinedOf(n, G.expected)} · Budget ${inr(G.budgetInr)} · Swap day ${esc(G.exchangeDate)} · Code <b>${G.code}</b></p></div>
       ${shareOpen ? '' : `<button class="btn btn-red btn-sm" type="button" id="openShare">${ICON.qr} Share invite</button>`}
     </header>
     ${shareOpen ? sharePanel() : ''}
@@ -178,6 +180,28 @@ import { loadingView } from '../../lib/views';
     toast('Names picked! Nobody, not even you, can see who got whom.');
   }
 
+  /** Confirm, then give 5 s to Undo; the member is only deleted (DELETE) once that runs out. */
+  async function askToRemove(sub: string) {
+    if (pendingRemoval.has(sub)) return;
+    const name = nameOf(sub);
+    const ok = await confirmDialog({
+      title: `Remove ${name}?`,
+      body: L.group.drawn ? `If names are picked, one match changes. ${name} loses their match too.` : `${name} leaves the group and can join again with the invite.`,
+      confirm: `Remove ${name}`,
+    });
+    if (!ok) return;
+    pendingRemoval.add(sub);
+    document.getElementById('rows')!.innerHTML = rowsHTML();
+    const undone = await toastUndo(`Removing ${esc(name)}…`);
+    pendingRemoval.delete(sub);
+    if (undone) {
+      document.getElementById('rows')!.innerHTML = rowsHTML();
+      toast(`${esc(name)} stays in the group.`, ICON.info);
+      return;
+    }
+    act(() => removeMember(sub));
+  }
+
   async function removeMember(sub: string) {
     const name = nameOf(sub);
     const row = document.querySelector(`[data-row="${CSS.escape(sub)}"]`);
@@ -242,7 +266,7 @@ import { loadingView } from '../../lib/views';
         render();
         toast(`${esc(r.name)} joined from ${esc(r.city)}.`);
       });
-    else if (t.dataset.remove) act(() => removeMember(t.dataset.remove!));
+    else if (t.dataset.remove) askToRemove(t.dataset.remove);
     else if (t.dataset.unex) {
       const [a, b] = t.dataset.unex.split(',');
       act(async () => {

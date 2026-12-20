@@ -27,9 +27,11 @@ import { ICON, snow, sparkle } from '../lib/ui';
         <div class="float-chip chip-2" style="right:4%;top:22%"><Fragment set:html={ICON.check} /> Names picked</div>
         <div class="float-chip chip-3" style="left:6%;bottom:7%"><Fragment set:html={ICON.shield} /> Proof it's fair</div>
         <!-- a still of the 3D model, on screen from the first paint until the model is ready (and the fallback
-             for reduced motion / no WebGL); the flat SVG Fredrick isn't shown here -->
+             for reduced motion / no WebGL); the flat SVG Fredrick isn't shown here. The model starts on Idle,
+             the same pose as the still, so the crossfade never shows an empty panel (WalkIn started him
+             off-frame, which left the panel empty for a moment while he walked in). -->
         <img class="hero-poster" src="/fredrick/fredrick-poster.webp" width="327" height="353" alt="" fetchpriority="high" decoding="async" />
-        <Fredrick3D anim="WalkIn" size={300} fallback="wave" id="hero" cls="hero-fred-slot" frame={1.6} />
+        <Fredrick3D anim="Idle" size={300} fallback="wave" id="hero" cls="hero-fred-slot" frame={1.6} />
       </div>
     </section>
   </div>
