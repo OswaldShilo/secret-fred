@@ -8,10 +8,13 @@
   .btn:hover, .btn:active, .envelope-wrap:hover .envelope { transform: none !important; }
   .confetti-layer > * { display: none !important; }
   .confetti-layer .static-star { display: block !important; }
+  .skel, .skel-page, .empty-state > *, .hero-copy, .hero-copy *, .hero-art { animation: none !important; }
+  .skel { opacity: .6; }
 }
 .reduce-motion { --motion-instant: 0ms; --motion-quick: 0ms; --motion-settle: 0ms; --motion-pop: 0ms; --motion-ceremony: 0ms; }
 .reduce-motion [data-motion], .reduce-motion [data-motion] * { animation: none !important; transition: none !important; }
 .reduce-motion .btn:hover, .reduce-motion .btn:active, .reduce-motion .envelope-wrap:hover .envelope { transform: none !important; }
 .reduce-motion .confetti-layer > * { display: none !important; }
 .reduce-motion .confetti-layer .static-star { display: block !important; }
+.reduce-motion :is(.skel, .skel-page, .empty-state > *, .hero-copy, .hero-copy *, .hero-art) { animation: none !important; }
 .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation-duration: 0ms !important; transition-duration: 0ms !important; }

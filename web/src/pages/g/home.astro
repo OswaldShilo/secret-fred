@@ -22,6 +22,8 @@ import { loadingView } from '../../lib/views';
   import { ICON, avatar, esc, hydrate3D, ringSVG, snow, toast, toastError } from '../../lib/ui';
   import { errorView } from '../../lib/views';
   import { wishText } from '../../lib/wish';
+  import { replaceWithFlip, seatsIn } from '../../scripts/motion/members';
+  import { proofIn } from '../../scripts/motion/verification';
 
   const root = document.getElementById('root')!;
   const gid = gidFromUrl();
@@ -50,7 +52,7 @@ import { loadingView } from '../../lib/views';
       <div class="ov-grid">
         <div class="ov-main">
           <div><p class="home-stat"><b>${joinedOf(n, G.expected)}</b></p><div class="progress" aria-hidden="true"><span style="width:${Math.round((n / exp) * 100)}%"></span></div></div>
-          <div><h3 class="ov-sub">Who's in</h3><ul class="whos-in" role="list">${L.members.map((m) => `<li>${avatar(m)}<span>${esc(m.name)}${m.isOrganizer ? ' <span class="role role-org">Host</span>' : ''}<small>${esc(m.city)}</small></span></li>`).join('')}</ul></div>
+          <div><h3 class="ov-sub">Who's in</h3><ul class="whos-in" role="list">${L.members.map((m) => `<li data-sub="${esc(m.sub)}">${avatar(m)}<span>${esc(m.name)}${m.isOrganizer ? ' <span class="role role-org">Host</span>' : ''}<small>${esc(m.city)}</small></span></li>`).join('')}</ul></div>
           <div class="ov-status">${status}</div>
         </div>
         ${canInvite
@@ -234,6 +236,8 @@ import { loadingView } from '../../lib/views';
     address = L.me.address;
     document.title = `${L.group.name} · Secret Fredrick`;
     render();
+    seatsIn(document.querySelector('.whos-in'));
+    proofIn(document.getElementById('fair'));
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
     // Check in quietly: new people, names picked, group closed. Only Overview, Proof and the rail refresh,
     // so whatever you're typing in the wishlist stays put.
@@ -247,8 +251,9 @@ import { loadingView } from '../../lib/views';
         L = next;
         if (!changed) return;
         await loadReceipt();
-        document.getElementById('overview')!.innerHTML = overviewHTML();
+        replaceWithFlip(document.getElementById('overview')!, overviewHTML(), '.whos-in');
         document.getElementById('fair')!.innerHTML = fairHTML();
+        if (justPicked) proofIn(document.getElementById('fair'));
         document.getElementById('railText')!.textContent = picked() ? (hasMatch() ? 'Names are picked. Shh, your match is a secret.' : 'Names are picked.') : `${joinedOf(L.members.length, L.group.expected)}. Names get picked once everyone's in.`;
         if (justPicked && hasMatch()) toast('Names are picked. Your match is waiting on My Santa match.');
       } catch {

@@ -309,6 +309,7 @@ async function attach(el) {
   }
   draw(it);
   el.classList.add('ready');
+  el.dispatchEvent(new CustomEvent('fred3d:ready', { bubbles: true })); // pages can cue a greeting once he's on screen
   kick();
 }
 

@@ -1,11 +1,23 @@
 ---
-// Port of viewLanding() from reference/index.html.
+// Port of viewLanding() from reference/index.html. Moment 1 (docs/enhance/motion-spec.md): on the first visit
+// the copy, join card and CTAs enter in a 1200 ms CSS stagger and Fredrick waves once he's on screen; repeat
+// visits get a 320 ms entrance and no greeting. The poster stays until the 3D model is ready. All CSS, so the
+// content is interactive at once and nothing hides if a script fails. Reduced motion: the final layout.
 import Base from '../layouts/Base.astro';
 import Fredrick3D from '../components/Fredrick3D.astro';
 import { ICON, snow, sparkle } from '../lib/ui';
 ---
 <Base three>
-  <div class="landing">
+  <script is:inline>
+    // decide before the first paint: the full entrance once, a short one afterwards
+    try {
+      document.documentElement.classList.add(localStorage.getItem('sf-landed') ? 'hero-repeat' : 'hero-first');
+      localStorage.setItem('sf-landed', '1');
+    } catch (e) {
+      document.documentElement.classList.add('hero-repeat');
+    }
+  </script>
+  <div class="landing" data-motion>
     <section class="hero">
       <div class="hero-copy">
         <h1><span class="h-line">Secret Santa, sorted.</span> <span class="h-line h-red">Even from the host.</span></h1>
@@ -13,10 +25,14 @@ import { ICON, snow, sparkle } from '../lib/ui';
         <form class="card join-card" id="codeForm" autocomplete="off">
           <label class="display join-title" for="codeIn">Join a group</label>
           <div class="join-row">
-            <input class="input code-input" id="codeIn" maxlength="6" placeholder="FRND26" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-describedby="codeHint" />
+            <div class="code-boxes" id="codeBoxes" data-error="codeErr">
+              <input class="code-real" id="codeIn" maxlength="6" inputmode="text" autocapitalize="characters" autocomplete="one-time-code" spellcheck="false" aria-describedby="codeHint codeErr" />
+              <span class="cbox" aria-hidden="true"><span></span></span><span class="cbox" aria-hidden="true"><span></span></span><span class="cbox" aria-hidden="true"><span></span></span><span class="cbox" aria-hidden="true"><span></span></span><span class="cbox" aria-hidden="true"><span></span></span><span class="cbox" aria-hidden="true"><span></span></span>
+            </div>
             <button class="btn btn-red btn-sm" type="submit">Join</button>
             <a class="btn btn-ghost btn-sm" href="/scan"><Fragment set:html={ICON.camera} /> Scan QR</a>
           </div>
+          <p class="code-err" id="codeErr" role="alert" hidden></p>
           <p class="muted join-hint" id="codeHint">Type the 6-letter code from your host, or scan their QR.</p>
         </form>
         <div class="hero-cta"><a class="btn btn-red" href="/create">Start a group</a><span class="muted">Takes under a minute, free for everyone.</span></div>
@@ -38,15 +54,42 @@ import { ICON, snow, sparkle } from '../lib/ui';
 </Base>
 <script>
   import { codeFrom } from '@secret-fredrick/shared';
-  import { ICON, toast } from '../lib/ui';
+  import { api, ApiError } from '../lib/api';
+  import { cue, setBusy } from '../scripts/motion/core';
+  import { codeError, mountCodeBoxes } from '../scripts/motion/join';
 
-  document.getElementById('codeForm')!.addEventListener('submit', (e) => {
+  // Greeting: Wave once he's on screen (first visit only), then Idle by itself.
+  if (document.documentElement.classList.contains('hero-first'))
+    document.querySelector('.hero-fred-slot')?.addEventListener('fred3d:ready', () => cue('hero', 'Wave'), { once: true });
+
+  const input = document.getElementById('codeIn') as HTMLInputElement;
+  const boxes = document.getElementById('codeBoxes')!;
+  const err = document.getElementById('codeErr')!;
+  mountCodeBoxes(input, boxes);
+  let checking = false;
+  // Check the code before leaving the page: a wrong one shakes and says so right here, keeping what you typed.
+  document.getElementById('codeForm')!.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const c = codeFrom((document.getElementById('codeIn') as HTMLInputElement).value);
+    if (checking) return;
+    const c = codeFrom(input.value);
     if (!c) {
-      toast('Group codes are 6 letters or numbers.', ICON.info);
+      codeError(boxes, err, 'Group codes are 6 letters or numbers.');
+      input.focus();
       return;
     }
-    location.href = '/join/' + c;
+    checking = true;
+    const btn = (e.target as HTMLFormElement).querySelector<HTMLButtonElement>('button[type=submit]');
+    const restore = setBusy(btn, 'Checking…');
+    cue('hero', 'Think');
+    try {
+      await api('GET', `/codes/${c}`, undefined, { auth: false });
+      location.href = '/join/' + c;
+    } catch (x) {
+      restore();
+      cue('hero', 'Idle');
+      checking = false;
+      if ((x as ApiError).status === 404) codeError(boxes, err, `No group with the code ${c}. Check it with your host.`);
+      else location.href = '/join/' + c; // network trouble: let the join page try (and explain)
+    }
   });
 </script>

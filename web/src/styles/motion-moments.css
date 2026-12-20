@@ -79,3 +79,76 @@
 .draw-bowl.sealed .slip { opacity: 0; }
 .draw-status { text-align: center; font-family: Fredoka, system-ui, sans-serif; font-weight: 600; font-size: 20px; }
 .draw-stage { display: grid; justify-items: center; gap: 6px; padding: 4px 0 8px; }
+
+/* ================= 1 · landing entrance (CSS only; classes set by an inline script on /) ================= */
+@keyframes up16 { from { opacity: 0; transform: translateY(16px); } }
+@keyframes up10 { from { opacity: 0; transform: translateY(10px); } }
+@keyframes card-in { from { opacity: 0; transform: translateY(20px) scale(.975); } }
+@keyframes fade-in { from { opacity: 0; } }
+.hero-first .hero-copy h1 { animation: up16 var(--motion-settle) var(--ease-settle) 80ms both; }
+.hero-first .hero-lead { animation: up10 var(--motion-settle) var(--ease-settle) 160ms both; }
+.hero-first .join-card { animation: card-in var(--motion-pop) var(--ease-settle) 240ms both; }
+.hero-first .hero-cta .btn { animation: fade-in var(--motion-quick) var(--ease-quick) 400ms both; }
+.hero-first .hero-cta .muted { animation: fade-in var(--motion-quick) var(--ease-quick) 460ms both; }
+.hero-first .hero-art { animation: fade-in var(--motion-settle) var(--ease-settle) both; }
+.hero-repeat .hero-copy { animation: up10 var(--motion-settle) var(--ease-settle) both; }
+
+/* ================= 4 · Who's in ================= */
+.whos-in li { position: relative; }
+.seat-halo { position: absolute; inset: -3px; border-radius: 16px; border: 2px solid var(--gold); pointer-events: none; }
+.whos-in li.seat-new { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+/* ================= 7 · Proof it's fair ================= */
+.v-result { display: flex; align-items: center; gap: 8px; }
+.v-lock { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--gold); color: var(--ink); flex-shrink: 0; }
+.v-check { display: inline-grid; color: var(--pine-2); }
+
+/* ================= 3A · code boxes: one real input over six styled boxes ================= */
+.code-boxes { position: relative; flex: 1 1 260px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; min-height: 52px; max-width: 360px; }
+.code-real { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; font-size: 16px; cursor: text; z-index: 1; }
+.cbox { display: grid; place-items: center; border: 1.5px solid var(--line); border-radius: 12px; background: #fff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 22px; font-weight: 700; color: var(--ink);
+  transition: border-color var(--motion-quick) var(--ease-quick), box-shadow var(--motion-quick) var(--ease-quick); }
+.cbox > span { display: inline-block; }
+.code-boxes:focus-within .cbox.next { border-color: var(--pine); box-shadow: 0 0 0 3px rgba(31, 77, 58, .18); }
+.code-boxes:focus-within { outline: 3px solid var(--pine); outline-offset: 4px; border-radius: 14px; }
+.code-boxes.invalid .cbox { border-color: var(--red); }
+.code-err { color: var(--red-d, #A9262E); font-weight: 600; font-size: 14px; margin: -4px 0 0; }
+
+/* ================= 3B · joined: the join envelope ================= */
+.join-stage { position: relative; min-height: 340px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 14px; padding-bottom: 8px; }
+.join-form-old { position: absolute; inset: 0; pointer-events: none; display: flex; flex-direction: column; gap: 14px; }
+.join-env { width: min(260px, 80%); opacity: 0; margin-top: 70px; }
+.join-env .env-card { top: -34%; height: 80%; opacity: 0; justify-content: center; gap: 2px; padding-top: 0; }
+.join-env .env-card b { font-family: Fredoka, system-ui, sans-serif; font-size: 22px; color: var(--red); }
+.join-env .env-card small { color: var(--muted); font-weight: 600; }
+.join-seat { width: 44px; height: 44px; border-radius: 50%; background: var(--gold); color: var(--ink); display: grid; place-items: center; font-weight: 800; opacity: 0; box-shadow: 0 0 0 4px #fff, 0 0 0 6px var(--gold); }
+.join-in { font-family: Fredoka, system-ui, sans-serif; font-weight: 700; font-size: 24px; color: var(--pine); opacity: 0; }
+
+/* ================= 8 · page transitions (cross-document View Transitions, where supported) ================= */
+@view-transition { navigation: auto; }
+.topbar { view-transition-name: topbar; }
+.sidebar { view-transition-name: sidebar; }
+::view-transition-old(root) { animation: vt-out var(--motion-quick) var(--ease-quick) both; }
+::view-transition-new(root) { animation: vt-in var(--motion-settle) var(--ease-settle) 100ms both; }
+@keyframes vt-out { to { opacity: 0; transform: translateY(-6px); } }
+@keyframes vt-in { from { opacity: 0; transform: translateY(12px); } }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
+html.reduce-motion::view-transition-group(*), html.reduce-motion::view-transition-old(*), html.reduce-motion::view-transition-new(*) { animation: none !important; }
+
+/* ================= 8 · skeletons ================= */
+.skel-page { display: flex; flex-direction: column; gap: 14px; padding: 8px 0; animation: fade-in 1ms linear 150ms both; }
+.skel { border-radius: 12px; background: var(--cream-2, #F3E7D6); animation: skel-pulse 1400ms cubic-bezier(.45, 0, .55, 1) 150ms 3 alternate both; }
+@keyframes skel-pulse { from { opacity: .45; } to { opacity: .75; } }
+.skel-kicker { width: 120px; height: 14px; }
+.skel-title { width: min(360px, 70%); height: 40px; }
+.skel-line { width: min(520px, 90%); height: 16px; }
+.skel-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 8px; }
+.skel-card { height: 260px; border-radius: 24px; }
+
+/* ================= 8 · empty states: copy rises 8 + fades, then the button at +80 ================= */
+@keyframes up8 { from { opacity: 0; transform: translateY(8px); } }
+.empty-state > :is(h1, h2, p) { animation: up8 var(--motion-settle) var(--ease-settle) both; }
+.empty-state > .btn, .empty-state > .head-actions { animation: up8 var(--motion-settle) var(--ease-settle) 80ms both; }

@@ -8,7 +8,9 @@ export const organizersOnly = (organizerName: string, gid: string) =>
 export const errorView = (msg: string) =>
   `<section class="card empty-state">${fred3('Wave', 160, 'stuck', 'err')}<h1 style="font-size:30px">Something's off</h1><p class="muted">${esc(msg)}</p><a class="btn btn-red" href="/groups">My groups</a></section>`;
 
-export const loadingView = () => `<div class="loading"><p>Fredrick is fetching your group…</p></div>`;
+/** Skeleton while a page loads (motion spec section 8): shows after 150 ms, pulses up to 3 times, then holds. */
+export const loadingView = () =>
+  `<div class="loading skel-page" aria-busy="true"><p class="sr-only" role="status">Fredrick is fetching your group…</p><div class="skel skel-kicker"></div><div class="skel skel-title"></div><div class="skel skel-line"></div><div class="skel-row"><div class="skel skel-card"></div><div class="skel skel-card"></div></div></div>`;
 
 // Demo-only controls ("Try an impossible setup", "simulate a friend scanning") render only with
 // PUBLIC_DEMO_MODE=true. The old PUBLIC_DEMO_TOOLS name no longer turns them on.

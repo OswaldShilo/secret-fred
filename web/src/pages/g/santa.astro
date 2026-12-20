@@ -53,6 +53,7 @@ import { snow } from '../../lib/ui';
   import { wishText } from '../../lib/wish';
   import { animate, cue, setBusy, type Timeline } from '../../scripts/motion/core';
   import { envelopeParts, revealTimeline, setOpen, setSealed } from '../../scripts/motion/reveal';
+  import { verifiedIn } from '../../scripts/motion/verification';
 
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const q = encodeURIComponent(gidFromUrl());
@@ -232,10 +233,10 @@ import { snow } from '../../lib/ui';
     try {
       const rc = await api<Receipt>('GET', `/groups/${q}/receipt`);
       const v = await verifySlip(slip.code!, slip.giverSub!, slip.receiver!.sub, slip.salt!, rc.hashes);
-      out.innerHTML =
-        v.index >= 0
-          ? `${ICON.check} Yes. It's number ${v.index + 1} of ${v.total} on the <a href="/g/home?gid=${q}#fair">proof list</a>. Nobody changed it.`
-          : "This match isn't on the proof list. Tell your host.";
+      if (v.index >= 0) {
+        out.innerHTML = `<span class="v-result"><span class="v-lock" aria-hidden="true">${ICON.lock}</span><span class="v-check" aria-hidden="true">${ICON.check}</span><span class="v-text">Yes. It's number ${v.index + 1} of ${v.total} on the <a href="/g/home?gid=${q}#fair">proof list</a>. Nobody changed it.</span></span>`;
+        verifiedIn(out); // the gold lock only ever plays on a real success
+      } else out.textContent = "This match isn't on the proof list. Tell your host.";
     } catch (err) {
       out.textContent = (err as Error).message;
     }
