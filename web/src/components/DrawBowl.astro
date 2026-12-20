@@ -1,0 +1,9 @@
+---
+// The draw bowl: docs/enhance/motion-spec.md moment 5. Six blank slips (no names, no pair data), a gold-rimmed
+// red bowl, a cloth lid and the wax seal. The markup is lib/bowl.ts (the host page renders it client-side too);
+// scripts/motion/draw.ts animates it.
+import { bowlSVG } from '../lib/bowl';
+interface Props { sealed?: boolean; id?: string }
+const { sealed = false, id } = Astro.props;
+---
+<Fragment set:html={bowlSVG(sealed, id)} />

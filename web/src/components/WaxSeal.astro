@@ -1,0 +1,29 @@
+---
+// The red wax seal: the recurring motif (docs/enhance/motion-spec.md). Stamped when a group is created, returns
+// when names are picked, breaks when you open your match. Santa Red disc, darker ring, gold star.
+// split: two pre-split halves (a jagged crack down the middle) so the break animates transforms only. Each half
+// is an outer <span> (separates: translateX + rotate) around an inner <svg> (falls: translateY + opacity).
+interface Props { split?: boolean; id?: string; cls?: string; size?: number }
+const { split = false, id, cls = '', size = 72 } = Astro.props;
+const uid = id ?? 'seal';
+const disc = 'M35 3c5 0 7 4 11 5s9-1 12 3 1 8 3 11 6 6 5 11-5 6-6 10 1 9-3 12-8 0-11 2-6 6-11 6-7-4-11-5-9 1-12-3-1-8-3-11-6-6-5-11 5-6 6-10-1-9 3-12 8 0 11-2 6-6 11-6z';
+const star = 'M35 22l3.8 8.3 9 .9-6.8 6 2 8.9L35 41.4l-8 4.7 2-8.9-6.8-6 9-.9z';
+const leftPoly = '0,0 37,0 33,18 40,30 32,44 38,56 34,70 0,70';
+const rightPoly = '37,0 70,0 70,70 34,70 38,56 32,44 40,30 33,18';
+---
+{split ? (
+  <span class={`wax-seal wax-seal-split ${cls}`} id={id} style={`--seal:${size}px`} aria-hidden="true">
+    <span class="seal-half seal-left">
+      <svg viewBox="0 0 70 70"><defs><clipPath id={`${uid}-l`}><polygon points={leftPoly} /></clipPath></defs>
+        <g clip-path={`url(#${uid}-l)`}><path d={disc} fill="#C8323A" /><circle cx="35" cy="35" r="20" fill="none" stroke="#8E1F26" stroke-width="2" /><path d={star} fill="#F2B33D" /></g></svg>
+    </span>
+    <span class="seal-half seal-right">
+      <svg viewBox="0 0 70 70"><defs><clipPath id={`${uid}-r`}><polygon points={rightPoly} /></clipPath></defs>
+        <g clip-path={`url(#${uid}-r)`}><path d={disc} fill="#C8323A" /><circle cx="35" cy="35" r="20" fill="none" stroke="#8E1F26" stroke-width="2" /><path d={star} fill="#F2B33D" /></g></svg>
+    </span>
+  </span>
+) : (
+  <svg class={`wax-seal ${cls}`} id={id} viewBox="0 0 70 70" width={size} height={size} aria-hidden="true">
+    <path d={disc} fill="#C8323A" /><circle cx="35" cy="35" r="20" fill="none" stroke="#8E1F26" stroke-width="2" /><path d={star} fill="#F2B33D" />
+  </svg>
+)}

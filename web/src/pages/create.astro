@@ -3,7 +3,9 @@
 // rail. Right: a live preview of the invite and Fredrick (Wave → Think on the budget → Celebrate on finish).
 // Steps: name, how many people (expected size), budget, date, you. Signed-out people get one more step,
 // their email + one-time code (no sign-in wall). The draft lives in sessionStorage until the group exists.
-// Finish → /g/manage?gid=…&share=1 with the "Share your invite" panel open.
+// Finish → the invitation stamp (docs/enhance/motion-spec.md 2D): the wax seal lands on the preview card and
+// stays, "Your invitation is ready", then the share controls (→ /g/manage?gid=…&share=1). Step changes slide
+// (2A), the rail fills (2B), the preview confirms each edit (2C). Budget can be "Free": a letter, note or voice.
 import Base from '../layouts/Base.astro';
 import { fred3 } from '../lib/fredrick';
 import { snow } from '../lib/ui';
@@ -11,10 +13,18 @@ import { snow } from '../lib/ui';
 <Base title="Start a group · Secret Fredrick" three>
   <div class="wiz-page">
     <section class="card wiz-main" aria-labelledby="wizStep">
-      <ol class="wiz-rail" id="wizRail" aria-label="Steps"></ol>
+      <div class="wiz-rail" id="wizRail"></div>
       <p class="wiz-count" id="wizStep" aria-live="polite">Step 1 of 5</p>
-      <div id="wizForm" class="wiz-body"></div>
-      <div class="wiz-nav">
+      <div id="wizForm" class="wiz-body wiz-stage" data-motion></div>
+      <div class="invite-ready" id="ready" hidden tabindex="-1">
+        <h2 class="wiz-q" style="margin:0">Your invitation is ready</h2>
+        <p class="muted">Share it in your group chat. Friends join with the link or the code.</p>
+        <div class="btn-row" id="shareRow" hidden>
+          <a class="btn btn-red" id="shareGo" href="/groups">Share the invite</a>
+          <button class="btn btn-ghost" type="button" id="copyLink">Copy invite link</button>
+        </div>
+      </div>
+      <div class="wiz-nav" id="wizNav">
         <button class="btn btn-ghost" type="button" id="wizBack">Back</button>
         <button class="btn btn-red" type="button" id="wizNext">Continue</button>
       </div>
@@ -23,7 +33,11 @@ import { snow } from '../lib/ui';
       <Fragment set:html={snow(500, 760, 18)} />
       <span class="preview-label">Your invite</span>
       <Fragment set:html={fred3('Wave', 220, 'wave', 'wizard')} />
-      <div class="preview-card" id="preview"></div>
+      <div class="preview-card" id="preview" data-motion>
+        <div id="previewBody"></div>
+        <span class="stamp-ring" aria-hidden="true"></span>
+        <svg class="stamp-seal" viewBox="0 0 70 70" aria-hidden="true"><path d="M35 3c5 0 7 4 11 5s9-1 12 3 1 8 3 11 6 6 5 11-5 6-6 10 1 9-3 12-8 0-11 2-6 6-11 6-7-4-11-5-9 1-12-3-1-8-3-11-6-6-5-11 5-6 6-10-1-9 3-12 8 0 11-2 6-6 11-6z" fill="#C8323A"/><circle cx="35" cy="35" r="20" fill="none" stroke="#8E1F26" stroke-width="2"/><path d="M35 22l3.8 8.3 9 .9-6.8 6 2 8.9L35 41.4l-8 4.7 2-8.9-6.8-6 9-.9z" fill="#F2B33D"/></svg>
+      </div>
     </aside>
   </div>
 </Base>
@@ -32,9 +46,12 @@ import { snow } from '../lib/ui';
   import { api, ApiError } from '../lib/api';
   import { currentUser } from '../lib/auth';
   import { emailStepHTML, mountEmailStep } from '../lib/emailStep';
-  import { inr, inviteKicker } from '../lib/format';
+  import { FREE_GIFT, inr, inviteKicker } from '../lib/format';
   import { getProfile, rememberName } from '../lib/groups';
-  import { ICON, RM, esc, hydrate3D, play3D, toast } from '../lib/ui';
+  import { joinLink } from '../lib/invite';
+  import { ICON, esc, hydrate3D, toast, toastError } from '../lib/ui';
+  import { cue, setBusy } from '../scripts/motion/core';
+  import { previewPulse, railTo, stampTimeline, stepChange } from '../scripts/motion/wizard';
 
   const KEY = 'sf-create-draft';
   const MIN = LIMITS.minMembers; // 3
@@ -43,7 +60,7 @@ import { snow } from '../lib/ui';
     step: number;
     name: string;
     size: number;
-    budget: string; // '500' | '800' | '1000' | '2000' | 'other'
+    budget: string; // '500' | '800' | '1000' | '2000' | 'free' | 'other'
     budgetOther: string;
     date: string; // 'Thu 24 Dec' | 'Fri 25 Dec' | 'Thu 31 Dec' | 'other'
     dateOther: string;
@@ -82,7 +99,7 @@ import { snow } from '../lib/ui';
   const LABELS = ['Name', 'People', 'Budget', 'Date', 'You', 'Email'];
   const total = () => (signedIn() ? 5 : 6);
   const CLIP: Record<number, string> = { 1: 'Wave', 2: 'Peek', 3: 'Think', 4: 'Idle', 5: 'Wave', 6: 'Shh' };
-  const BUDGETS = [...[500, 800, 1000, 2000].map((n) => [String(n), inr(n)]), ['other', 'Other']];
+  const BUDGETS = [...[500, 800, 1000, 2000].map((n) => [String(n), inr(n)]), ['free', 'Free — letter, note or voice'], ['other', 'Other']];
   const DATES = ['Thu 24 Dec', 'Fri 25 Dec', 'Thu 31 Dec', 'other'];
   const SIZES = [5, 8, 10, 15, 20];
 
@@ -129,17 +146,50 @@ import { snow } from '../lib/ui';
     return `<h1 class="wiz-q">Last step: where should we send your code?</h1>${emailStepHTML("We'll email a one-time code to confirm it's you. No password.")}`;
   }
 
-  const budgetValue = () => (d.budget === 'other' ? Math.round(+d.budgetOther) || 0 : +d.budget);
+  const budgetValue = () => (d.budget === 'free' ? 0 : d.budget === 'other' ? Math.round(+d.budgetOther) || 0 : +d.budget);
+  const budgetShown = () => (d.budget === 'free' ? FREE_GIFT : budgetValue() ? `Budget ${inr(budgetValue())}` : 'Budget —');
   const dateValue = () => (d.date === 'other' ? d.dateOther : d.date);
 
-  /** The right-hand invite preview, live as you type. */
+  /** The right-hand invite preview, live as you type. Built once; each edit updates only what changed and gives
+   *  it a tiny confirmation (2C). Fredrick peeks once, the first time the preview becomes yours. */
+  const shown: Record<string, string> = {};
+  let peeked = false;
   function paintPreview() {
-
+    const body = $('previewBody');
+    if (!body.firstChild)
+      body.innerHTML = `<span class="kicker" id="pvKicker"></span><h3 id="pvName"></h3>
+        <div class="preview-chips"><span class="chip" id="pvJoined"></span><span class="chip" id="pvBudget"></span><span class="chip" id="pvDate"></span></div>
+        <div class="seats" id="pvSeats"></div>`;
     const filled = d.includeMe ? 1 : 0;
-    $('preview').innerHTML = `<span class="kicker">${esc(inviteKicker(d.me))}</span>
-      <h3>${esc(d.name.trim() || 'Your group')}</h3>
-      <div class="preview-chips"><span class="chip">${filled} of ${d.size} joined</span><span class="chip">Budget ${budgetValue() ? inr(budgetValue()) : '—'}</span><span class="chip">${esc(dateValue() || '—')}</span></div>
-      <div class="seats" aria-label="${d.size} seats">${Array.from({ length: d.size }, (_, i) => `<i class="${i < filled ? 'on' : ''}"></i>`).join('')}</div>`;
+    const next: Record<string, string> = {
+      pvKicker: inviteKicker(d.me),
+      pvName: d.name.trim() || 'Your group',
+      pvJoined: `${filled} of ${d.size} joined`,
+      pvBudget: budgetShown(),
+      pvDate: dateValue() || '—',
+    };
+    for (const [id, text] of Object.entries(next)) {
+      if (shown[id] === text) continue;
+      const first = shown[id] === undefined;
+      shown[id] = text;
+      $(id).textContent = text;
+      if (first) continue;
+      if (id === 'pvName') previewPulse.name($(id));
+      else if (id === 'pvDate') previewPulse.date($(id));
+      else if (id === 'pvBudget') previewPulse.budget($(id));
+    }
+    const seats = `${d.size}/${filled}`;
+    if (shown.seats !== seats) {
+      shown.seats = seats;
+      const el = $('pvSeats');
+      el.setAttribute('aria-label', `${d.size} seats`);
+      el.innerHTML = Array.from({ length: d.size }, (_, i) => `<i class="${i < filled ? 'on' : ''}"></i>`).join('');
+    }
+  }
+  function peekOnce() {
+    if (peeked) return;
+    peeked = true;
+    cue('wizard', 'Peek');
   }
 
   /** Read the current screen into the draft; returns an error message, or '' when it's fine. */
@@ -170,52 +220,92 @@ import { snow } from '../lib/ui';
     return '';
   }
 
-  function render() {
+  /** Draw the current step. `dir` 1/-1 slides it in (2A); 0 (first paint, popstate) just swaps. */
+  function render(dir: 0 | 1 | -1 = 0) {
     const N = total();
     const n = Math.min(d.step, N);
     d.step = n;
-    $('wizRail').innerHTML = LABELS.slice(0, N)
-      .map((l, i) => `<li class="${i + 1 < n ? 'done' : ''}" ${i + 1 === n ? 'aria-current="step"' : ''}><span>${l}</span></li>`)
-      .join('');
+    railTo($('wizRail'), n, N, LABELS);
     $('wizStep').textContent = `Step ${n} of ${N}`;
-    form.innerHTML = stepHTML(n);
+    // the step's first visible text field, else its selected chip (keyboard users land on something usable)
+    const focus = () =>
+      (
+        [...form.querySelectorAll<HTMLElement>('input:not([type=radio]):not([type=checkbox])')].find((el) => el.offsetParent) ??
+        form.querySelector<HTMLElement>('input[type=radio]:checked, input[type=radio]')
+      )?.focus({ preventScroll: true });
+    const swap = () => {
+      form.innerHTML = stepHTML(n);
+      if (n === 6) mountEmailStep(createGroup);
+    };
+    if (dir) stepChange(form, swap, dir, focus);
+    else {
+      swap();
+      focus();
+    }
     $('wizBack').style.visibility = n === 1 ? 'hidden' : 'visible';
     $('wizNext').hidden = n === 6;
     $('wizNext').textContent = n === N ? 'Create group' : 'Continue';
-    play3D('wizard', CLIP[n]);
+    cue('wizard', CLIP[n]);
     paintPreview();
-    if (n === 6) mountEmailStep(createGroup);
-    form.querySelector<HTMLElement>('input:not([type=radio]):not([type=checkbox])')?.focus({ preventScroll: true });
   }
 
   let creating = false;
+  let invite = '';
   async function createGroup() {
     if (creating) return;
     creating = true;
     const btn = $<HTMLButtonElement>('wizNext');
-    btn.disabled = true;
+    const restore = setBusy(btn, 'Creating…');
+    cue('wizard', 'Think'); // pending
+    let gid: string, code: string;
     try {
-      const { gid } = await api<{ gid: string; code: string }>('POST', '/groups', {
+      ({ gid, code } = await api<{ gid: string; code: string }>('POST', '/groups', {
         name: d.name,
         expected: d.size,
-        budgetInr: budgetValue(),
+        ...(d.budget === 'free' ? { budgetType: 'free' } : { budgetInr: budgetValue() }),
         exchangeDate: dateValue(),
         organizerName: d.me,
         city: d.city,
         includeMe: d.includeMe,
-      });
-      rememberName(d.me, d.city);
-      sessionStorage.removeItem(KEY);
-      sessionStorage.setItem('sf-toast', `${esc(d.name)} is ready. Share the invite to fill the seats.`);
-      play3D('wizard', 'Celebrate');
-      if (!RM) await new Promise((r) => setTimeout(r, 1100));
-      location.href = `/g/manage?gid=${encodeURIComponent(gid)}&share=1`;
+      }));
     } catch (e) {
-      toast(esc((e as ApiError).message), ICON.info);
+      toastError(esc((e as ApiError).message));
+      restore();
+      cue('wizard', 'Idle');
       creating = false;
-      btn.disabled = false;
+      return;
     }
+    rememberName(d.me, d.city);
+    try {
+      sessionStorage.removeItem(KEY);
+    } catch {
+      /* storage blocked */
+    }
+    invite = joinLink(code, import.meta.env.PUBLIC_SITE_URL, location.origin);
+    $<HTMLAnchorElement>('shareGo').href = `/g/manage?gid=${encodeURIComponent(gid)}&share=1`;
+    // The finished invitation: the wizard steps make way for the ready panel; the seal lands on the card.
+    form.hidden = true;
+    $('wizNav').hidden = true;
+    railTo($('wizRail'), total() + 1, total(), LABELS); // every dot done, the fill full
+    $('wizStep').textContent = 'Done';
+    const ready = $('ready');
+    const tl = stampTimeline($('preview'), ready, $('shareRow'));
+    try {
+      await tl.play();
+    } catch {
+      tl.skip();
+    }
+    ready.hidden = false;
+    $('shareRow').hidden = false;
+    $('preview').classList.add('stamped');
+    ready.focus({ preventScroll: true });
   }
+  $('copyLink').addEventListener('click', () => {
+    navigator.clipboard
+      .writeText(invite)
+      .then(() => toast('Invite link copied. Paste it in your WhatsApp group.'))
+      .catch(() => toast('Invite link: ' + esc(invite), ICON.info));
+  });
 
   const setSize = (n: number) => {
     d.size = clamp(n);
@@ -234,6 +324,7 @@ import { snow } from '../lib/ui';
   form.addEventListener('change', (e) => {
     const t = e.target as HTMLInputElement;
     if (t.name === 'budget') $('budgetOtherF').hidden = t.value !== 'other';
+    if (t.name === 'budget' || t.name === 'date') peekOnce();
     if (t.name === 'date') $('dateOtherF').hidden = t.value !== 'other';
     if (t.name === 'size') setSize(+t.value);
     if (t.id === 'wSize') setSize(+t.value);
@@ -242,8 +333,10 @@ import { snow } from '../lib/ui';
   });
   form.addEventListener('input', (e) => {
     const t = e.target as HTMLInputElement;
-    if (t.id === 'wName') d.name = t.value;
-    else if (t.id === 'wMe') d.me = t.value;
+    if (t.id === 'wName') {
+      d.name = t.value;
+      if (d.name.trim() && d.name !== blank.name) peekOnce();
+    } else if (t.id === 'wMe') d.me = t.value;
     else if (t.id === 'wBudget') d.budgetOther = t.value;
     else if (t.id === 'wDate') d.dateOther = t.value;
     else if (t.id === 'wSize' && +t.value >= MIN && +t.value <= MAX) d.size = Math.round(+t.value);
@@ -271,14 +364,14 @@ import { snow } from '../lib/ui';
     d.step += 1;
     save();
     history.pushState({ step: d.step }, '', '#step-' + d.step);
-    render();
+    render(1);
   });
   $('wizBack').addEventListener('click', () => {
     collect(d.step); // keep what was typed, even if incomplete
     d.step = Math.max(1, d.step - 1);
     save();
     history.pushState({ step: d.step }, '', '#step-' + d.step);
-    render();
+    render(-1);
   });
   // Browser back/forward: restore the step from history state (collect what was typed first, like Back).
   window.addEventListener('popstate', (e) => {
