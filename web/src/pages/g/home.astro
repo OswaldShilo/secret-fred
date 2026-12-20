@@ -16,10 +16,10 @@ import { loadingView } from '../../lib/views';
   import { api, gidFromUrl, type Lobby, type Receipt } from '../../lib/api';
   import { inviteMessage, joinLink as joinLinkFor } from '../../lib/invite';
   import { requireAuth } from '../../lib/auth';
-  import { inr, joinedOf, plural } from '../../lib/format';
+  import { budgetLabel, joinedOf, plural } from '../../lib/format';
   import { fred3 } from '../../lib/fredrick';
   import { qrSVG } from '../../lib/qr';
-  import { ICON, avatar, esc, hydrate3D, ringSVG, snow, toast } from '../../lib/ui';
+  import { ICON, avatar, esc, hydrate3D, ringSVG, snow, toast, toastError } from '../../lib/ui';
   import { errorView } from '../../lib/views';
   import { wishText } from '../../lib/wish';
 
@@ -131,7 +131,7 @@ import { loadingView } from '../../lib/views';
     const G = L.group;
     root.innerHTML = `<header class="page-head">
         <div><p class="page-kicker">Hi ${esc(L.me.name)}</p><h1>${esc(G.name)}</h1>
-          <div class="home-chips" style="margin-top:10px"><span class="chip">Budget ${inr(G.budgetInr)}</span><span class="chip">Swap day ${esc(G.exchangeDate)}</span><span class="chip">Code ${esc(G.code)}</span></div></div>
+          <div class="home-chips" style="margin-top:10px"><span class="chip">${esc(budgetLabel(G.budgetInr, G.budgetType))}</span><span class="chip">Swap day ${esc(G.exchangeDate)}</span><span class="chip">Code ${esc(G.code)}</span></div></div>
       </header>
       <div class="with-rail">
         <div class="manage-sections">
@@ -166,7 +166,7 @@ import { loadingView } from '../../lib/views';
       try {
         await saveWishes('Address saved. Only the person buying for you will see it.');
       } catch (err) {
-        toast(esc((err as Error).message), ICON.info);
+        toastError(esc((err as Error).message));
       } finally {
         btn.disabled = false;
       }
@@ -186,7 +186,7 @@ import { loadingView } from '../../lib/views';
       } catch (err) {
         wishlist.pop();
         paintList();
-        toast(esc((err as Error).message), ICON.info);
+        toastError(esc((err as Error).message));
       }
       input.focus();
     }
@@ -204,7 +204,7 @@ import { loadingView } from '../../lib/views';
       } catch (err) {
         wishlist.splice(i, 0, removed);
         paintList();
-        toast(esc((err as Error).message), ICON.info);
+        toastError(esc((err as Error).message));
       }
     } else if (t.id === 'copyLink') {
       try {

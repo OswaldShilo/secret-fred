@@ -4,8 +4,9 @@
 // reduced motion, no WebGL or a load error. Use one per screen. The Base layout needs `three`.
 import { fred3, type Pose } from '../lib/fredrick';
 export type Clip = 'Idle' | 'Wave' | 'Shh' | 'Walk' | 'WalkIn' | 'Peek' | 'Celebrate' | 'Think' | 'Dance';
-interface Props { anim?: Clip; size?: number; fallback?: Pose; id?: string; cls?: string; frame?: number }
-const { anim = 'Wave', size = 200, fallback = 'wave', id, cls, frame } = Astro.props;
+/** hold: seconds into the clip to stop and hold a pose (e.g. Shh at the finger-to-lips frame) */
+interface Props { anim?: Clip; size?: number; fallback?: Pose; id?: string; cls?: string; frame?: number; hold?: number }
+const { anim = 'Wave', size = 200, fallback = 'wave', id, cls, frame, hold } = Astro.props;
 ---
-<Fragment set:html={fred3(anim, size, fallback, id, cls, frame)} />
+<Fragment set:html={fred3(anim, size, fallback, id, cls, frame, hold)} />
 <script is:inline type="module" src="/fredrick/fred3d.js"></script>

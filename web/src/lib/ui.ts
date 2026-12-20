@@ -51,18 +51,58 @@ export const ICON = {
   star:'<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.4 6.9H22l-6 4.5 2.3 7.1L12 16l-6.3 4.5L8 13.4 2 8.9h7.6z" fill="#F2B33D"/></svg>'
 };
 
-export function toast(msg: string, icon?: string) {
+/** Toasts (docs/enhance/motion-spec.md section 8): bottom-right, role="status", enter 12 px + fade (CSS),
+ *  hold 4000 ms (paused while hovered or focused), exit 6 px + fade (180 ms), the stack reflows with FLIP (320).
+ *  `error: true` persists (with a close button) until dismissed or until the next success toast. */
+export function toast(msg: string, icon?: string, opts: { error?: boolean } = {}) {
   const host = document.getElementById('toasts');
   if (!host) return;
+  if (!opts.error) host.querySelectorAll<HTMLElement>('.toast-error').forEach((e) => dismissToast(e)); // resolved
   const t = document.createElement('div');
-  t.className = 'toast';
+  t.className = opts.error ? 'toast toast-error' : 'toast';
+  t.setAttribute('role', opts.error ? 'alert' : 'status');
   const face = '<img src="/brand/fredrick-face.svg" width="22" height="22" alt="">';
-  t.innerHTML = `<span class="dot${icon ? '' : ' face'}">${icon || face}</span><span>${msg}</span>`;
+  t.innerHTML = `<span class="dot${icon ? '' : ' face'}">${icon || face}</span><span>${msg}</span>${opts.error ? `<button type="button" class="toast-close" aria-label="Dismiss">${ICON.x}</button>` : ''}`;
   host.appendChild(t);
+  if (opts.error) {
+    t.querySelector('button')!.addEventListener('click', () => dismissToast(t));
+    return;
+  }
+  let left = 4000;
+  let since = Date.now();
+  let timer = setTimeout(() => dismissToast(t), left);
+  const pause = () => {
+    clearTimeout(timer);
+    left -= Date.now() - since;
+  };
+  const resume = () => {
+    since = Date.now();
+    clearTimeout(timer);
+    timer = setTimeout(() => dismissToast(t), Math.max(800, left));
+  };
+  t.addEventListener('mouseenter', pause);
+  t.addEventListener('mouseleave', resume);
+  t.addEventListener('focusin', pause);
+  t.addEventListener('focusout', resume);
+}
+export const toastError = (msg: string) => toast(msg, ICON.info, { error: true });
+
+/** Exit (6 px + fade, 180 ms), then remove and let the rest of the stack glide into place (FLIP, 320 ms). */
+export function dismissToast(t: HTMLElement) {
+  if (t.classList.contains('out')) return;
+  t.classList.add('out');
   setTimeout(() => {
-    t.classList.add('out');
-    setTimeout(() => t.remove(), 320);
-  }, 4600);
+    const host = t.parentElement;
+    if (!host) return;
+    const rest = [...host.children].filter((c) => c !== t) as HTMLElement[];
+    const before = rest.map((c) => c.getBoundingClientRect().top);
+    t.remove();
+    if (RM || !('animate' in Element.prototype)) return;
+    rest.forEach((c, i) => {
+      const dy = before[i] - c.getBoundingClientRect().top;
+      if (dy) c.animate([{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }], { duration: 320, easing: 'cubic-bezier(.22,1,.36,1)' });
+    });
+  }, RM ? 0 : 180);
 }
 /**
  * A modal yes/no question on a native <dialog>: Esc or "Cancel" says no, focus starts on Cancel (the safe
@@ -108,8 +148,7 @@ export function toastUndo(msg: string, ms = 5000): Promise<boolean> {
       if (done) return;
       done = true;
       clearTimeout(timer);
-      t.classList.add('out');
-      setTimeout(() => t.remove(), 320);
+      dismissToast(t);
       resolve(undone);
     };
     const timer = setTimeout(() => finish(false), ms);
