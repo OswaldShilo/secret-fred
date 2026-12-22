@@ -112,3 +112,13 @@ h1, .hero h1, .wiz-q, .page-head h1, .profile-id h1, .card-name, .match-name { l
 /* footer inside the app's content column: no bleed under the sidebar, pinned to the bottom of short pages */
 .shell-main .site-foot { margin-top: auto; padding: 24px 0 0; }
 .shell-main:has(.site-foot) { padding-bottom: 28px; }
+
+/* ---- host: group size stepper (Manage → Members) ---- */
+.size-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-top: 4px; }
+.size-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 240px; }
+.size-label { font-weight: 600; }
+.size-text .muted { font-size: 13px; line-height: 1.5; }
+.stepper-sm { grid-template-columns: 44px 64px 44px; border-radius: 14px; }
+.stepper-sm button, .stepper-sm input { height: 44px; }
+.stepper-sm button { font-size: 20px; }
+.stepper-sm input { font-size: 20px; }
