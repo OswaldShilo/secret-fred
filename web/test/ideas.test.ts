@@ -1,31 +1,42 @@
 import { describe, expect, it } from 'vitest';
 import { LIMITS } from '@secret-fredrick/shared';
-import { ideaPool, pickIdeas } from '../src/lib/ideas';
+import { ALL_IDEAS, ideaPool, pickIdeas } from '../src/lib/ideas';
+import { BIG, FREE, MID, SMALL } from '../src/lib/ideaPool';
 
 describe('gift ideas', () => {
-  it('free groups get made-by-you ideas; paid ones match the budget', () => {
-    expect(ideaPool(0, 'free')).toContain('A handwritten letter');
-    expect(ideaPool(500)).toContain('Scented candle');
-    expect(ideaPool(500)).not.toContain('Wireless earbuds');
-    expect(ideaPool(3000)).toContain('Wireless earbuds');
+  it('has 500 different ideas, each one fits in a wish', () => {
+    expect(ALL_IDEAS).toHaveLength(500);
+    expect(new Set(ALL_IDEAS.map((i) => i.toLowerCase())).size).toBe(500);
+    for (const i of ALL_IDEAS) expect(i.length).toBeLessThanOrEqual(LIMITS.wish);
+    expect([FREE.length, SMALL.length, MID.length, BIG.length]).toEqual([100, 150, 150, 100]);
   });
 
-  it('skips ideas already on the list and rotates with the offset', () => {
-    const pool = ideaPool(500);
-    const first = pickIdeas(pool, ['scented CANDLE'], 4, 0);
-    expect(first).toHaveLength(4);
+  it('free groups get made-by-you ideas; paid ones everything up to the budget', () => {
+    expect(ideaPool(0, 'free')).toEqual(FREE);
+    expect(ideaPool(500)).toContain('Scented candle');
+    expect(ideaPool(500)).not.toContain('Wireless earbuds');
+    expect(ideaPool(1000)).toContain('Board game for two');
+    expect(ideaPool(3000)).toHaveLength(500);
+  });
+
+  it('picks a random set, skipping wished-for ideas and the set already on screen', () => {
+    const pool = ideaPool(3000);
+    const first = pickIdeas(pool, ['scented CANDLE'], 8);
+    expect(first).toHaveLength(8);
     expect(first).not.toContain('Scented candle');
-    const next = pickIdeas(pool, ['scented CANDLE'], 4, 4);
+    const next = pickIdeas(pool, ['scented CANDLE'], 8, first);
     expect(next.some((i) => first.includes(i))).toBe(false);
   });
 
-  it('every idea fits in one wish', () => {
-    for (const p of [ideaPool(0, 'free'), ideaPool(500), ideaPool(1000), ideaPool(5000)])
-      for (const i of p) expect(i.length).toBeLessThanOrEqual(LIMITS.wish);
+  it('is different each time (not a fixed order)', () => {
+    const pool = ideaPool(3000);
+    const sets = new Set(Array.from({ length: 5 }, () => pickIdeas(pool, [], 8).join('|')));
+    expect(sets.size).toBeGreaterThan(1);
   });
 
-  it('returns nothing when everything is already wished for', () => {
-    const pool = ['A', 'B'];
-    expect(pickIdeas(pool, ['a', 'b'])).toEqual([]);
+  it('is deterministic with an injected random source, and empty when everything is wished for', () => {
+    const r = () => 0;
+    expect(pickIdeas(['A', 'B', 'C'], [], 2, [], r)).toEqual(['A', 'B']);
+    expect(pickIdeas(['A', 'B'], ['a', 'b'])).toEqual([]);
   });
 });

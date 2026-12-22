@@ -76,9 +76,10 @@ import { loadingView } from '../../lib/views';
           .join('')
       : `<li class="wish-empty muted">No wishes yet. Add two or three, or paste a product link.</li>`;
 
-  let ideaOffset = 0;
+  let shownIdeas: string[] = [];
   const ideasHTML = () => {
-    const list = pickIdeas(ideaPool(L.group.budgetInr, L.group.budgetType), wishlist, 8, ideaOffset);
+    const list = pickIdeas(ideaPool(L.group.budgetInr, L.group.budgetType), wishlist, 8, shownIdeas);
+    shownIdeas = list;
     return list.length
       ? list.map((i) => `<button class="idea-chip" type="button" data-idea="${esc(i)}" aria-label="Use idea: ${esc(i)}"><span aria-hidden="true">+</span>${esc(i)}</button>`).join('')
       : '<span class="muted">You have used every idea here. Nice list!</span>';
@@ -88,7 +89,7 @@ import { loadingView } from '../../lib/views';
     if (el) el.innerHTML = ideasHTML();
   };
   const paintLen = () => {
-    const input = document.getElementById('wNew') as HTMLInputElement | null;
+    const input = document.getElementById('wNew') as HTMLTextAreaElement | null;
     const len = document.getElementById('wLen');
     if (input && len) len.textContent = `${input.value.length}/${LIMITS.wish}`;
   };
@@ -101,14 +102,17 @@ import { loadingView } from '../../lib/views';
       <div class="wl-grid">
         <div class="stack" style="gap:14px">
           <ul class="wish-rows" id="wl" role="list" style="list-style:none;margin:0;padding:0">${rowsHTML()}</ul>
-          <form class="wish-add" id="wishForm" autocomplete="off">
-            <div class="field"><label for="wNew">Write a wish, or paste a link</label><input class="input" id="wNew" placeholder="e.g. A blue ceramic mug, or https://…" maxlength="${LIMITS.wish}" aria-describedby="wHint"></div>
-            <button class="btn btn-red" type="submit">${ICON.plus} Add</button>
+          <form class="composer" id="wishForm" autocomplete="off">
+            <label class="composer-label" for="wNew">Write a wish, or paste a link</label>
+            <div class="composer-box">
+              <textarea id="wNew" rows="2" maxlength="${LIMITS.wish}" placeholder="Type anything you'd love… a blue ceramic mug, a book, or paste a link" aria-describedby="wHint" enterkeyhint="done"></textarea>
+              <button class="composer-add" type="submit" aria-label="Add to my wishlist" title="Add">${ICON.plus}</button>
+            </div>
           </form>
           <p class="muted wish-hint" id="wHint"><span>Saves as you add or remove. Up to ${LIMITS.wishes} wishes.</span><span id="wLen" aria-hidden="true">0/${LIMITS.wish}</span></p>
           <div class="ideas" aria-labelledby="ideasH">
             <div class="ideas-head"><h3 id="ideasH">Need ideas?</h3><button class="btn btn-ghost btn-sm" type="button" id="moreIdeas">More ideas</button></div>
-            <p class="muted ideas-sub">${L.group.budgetType === 'free' ? 'This group swaps free gifts: a letter, note or voice message.' : `Picked for a ${esc(budgetLabel(L.group.budgetInr, L.group.budgetType).replace('Budget ', ''))} budget.`} Tap one to put it in the box, then make it yours.</p>
+            <p class="muted ideas-sub">${L.group.budgetType === 'free' ? 'This group swaps free gifts: a letter, note or voice message.' : `Fits a ${esc(budgetLabel(L.group.budgetInr, L.group.budgetType).replace('Budget ', ''))} budget.`} A fresh mix from 500 ideas each time. Tap one to put it in the box, then make it yours.</p>
             <div class="idea-chips" id="ideaChips">${ideasHTML()}</div>
           </div>
         </div>
@@ -178,7 +182,18 @@ import { loadingView } from '../../lib/views';
     paintLen();
   };
   root.addEventListener('input', (e) => {
-    if ((e.target as HTMLElement).id === 'wNew') paintLen();
+    const t = e.target as HTMLTextAreaElement;
+    if (t.id !== 'wNew') return;
+    if (/[\r\n]/.test(t.value)) t.value = t.value.replace(/\s*[\r\n]+\s*/g, ' '); // a wish is one line
+    paintLen();
+  });
+  // Enter adds the wish (the box looks like a chat composer); Shift+Enter is ignored, wishes are one line.
+  root.addEventListener('keydown', (e) => {
+    const t = e.target as HTMLElement;
+    if (t.id === 'wNew' && e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      if (!e.shiftKey) (document.getElementById('wishForm') as HTMLFormElement).requestSubmit();
+    }
   });
   const addrValue = () => (document.getElementById('addr') as HTMLTextAreaElement | null)?.value.trim() ?? address;
   async function saveWishes(msg?: string) {
@@ -202,7 +217,7 @@ import { loadingView } from '../../lib/views';
         btn.disabled = false;
       }
     } else if (f.id === 'wishForm') {
-      const input = document.getElementById('wNew') as HTMLInputElement;
+      const input = document.getElementById('wNew') as HTMLTextAreaElement;
       const v = input.value.trim();
       if (!v) return;
       if (wishlist.length >= LIMITS.wishes) {
@@ -228,7 +243,7 @@ import { loadingView } from '../../lib/views';
     if (!t) return;
     if (t.dataset.idea !== undefined) {
       // an idea goes into the box (not straight onto the list), so it can be made personal first
-      const input = document.getElementById('wNew') as HTMLInputElement;
+      const input = document.getElementById('wNew') as HTMLTextAreaElement;
       input.value = t.dataset.idea.slice(0, LIMITS.wish);
       paintLen();
       input.focus();
@@ -236,8 +251,7 @@ import { loadingView } from '../../lib/views';
       return;
     }
     if (t.id === 'moreIdeas') {
-      ideaOffset += 8;
-      paintIdeas();
+      paintIdeas(); // a new random 8, none of the ones on screen
       return;
     }
     if (t.dataset.delwish !== undefined) {
