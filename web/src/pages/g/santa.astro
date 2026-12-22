@@ -54,6 +54,7 @@ import { snow } from '../../lib/ui';
   import { animate, cue, setBusy, type Timeline } from '../../scripts/motion/core';
   import { envelopeParts, revealTimeline, setOpen, setSealed } from '../../scripts/motion/reveal';
   import { verifiedIn } from '../../scripts/motion/verification';
+  import { SHOW_PROOF } from '../../lib/features';
 
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const q = encodeURIComponent(gidFromUrl());
@@ -116,19 +117,23 @@ import { snow } from '../../lib/ui';
         <div><dt>Buy by</dt><dd>${esc(s.orderBy)}</dd></div>
       </dl>
       <p class="secret-foot">🤫 Only you can see this — not even the host.</p>`;
-    $('details').innerHTML = `<div class="santa-reveal">
+    $('details').innerHTML = `<div class="santa-reveal${SHOW_PROOF ? '' : ' one'}">
         <section class="card panel" aria-labelledby="rw">
           <h2 id="rw">${esc(r.name)}'s wishlist <span class="count">${r.wishlist.length}</span></h2>
           ${r.wishlist.length ? `<ul class="wish-rows" role="list" style="list-style:none;margin:0;padding:0">${r.wishlist.map((w, i) => `<li class="wish-row" style="grid-template-columns:36px minmax(0,1fr)"><span class="n" aria-hidden="true">${i + 1}</span>${wishText(w).html}</li>`).join('')}</ul>` : `<p class="note">${esc(r.name)} hasn't added wishes yet. Check back closer to swap day.</p>`}
           <h2 style="margin-top:8px">Delivery address</h2>
           <p class="note" style="display:flex;gap:8px;align-items:flex-start;font-size:15px;color:var(--ink)">${ICON.lock}<span>${r.address ? esc(r.address) : `It shows up here once ${esc(r.name)} adds it.`}</span></p>
         </section>
-        <section class="card panel" aria-labelledby="rv">
+        ${
+          SHOW_PROOF
+            ? `<section class="card panel" aria-labelledby="rv">
           <h2 id="rv">Is this really your match?</h2>
           <p class="muted" style="font-size:15px">Check it against the proof published when names were picked.</p>
           <button class="btn btn-red btn-block" type="button" id="verify">${ICON.shield} Check my match</button>
           <p id="verifyOut" class="muted" style="font-size:14px" aria-live="polite"></p>
-        </section>
+        </section>`
+            : '' /* Proof it's fair: hidden for now (lib/features.ts) */
+        }
       </div>`;
   }
 

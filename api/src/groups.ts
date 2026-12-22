@@ -1,10 +1,11 @@
-// Lambda "groups": create, code preview, join, lobby, lock, wishlist, exclusions, my groups.
+// Lambda "groups": create, code preview, join, lobby, lock, wishlist, exclusions, my groups, delete.
 import { randomInt, randomUUID } from 'node:crypto';
 import { CITIES, CODE_CHARS, CODE_RE, LIMITS } from '@secret-fredrick/shared';
 import { callerSub } from './lib/auth';
 import { loadState } from './lib/chain';
 import {
   K,
+  batchWrite,
   get,
   isConditionFailure,
   loadMeta,
@@ -13,12 +14,14 @@ import {
   query,
   requireMember,
   requireOrganizer,
+  subOfMember,
   transact,
   tx,
   update,
   type FeedItem,
   type MemberItem,
   type MetaItem,
+  type Key,
   type TxItem,
 } from './lib/db';
 import { badRequest, conflict, int, json, notFound, param, parseBody, router, str, type Event } from './lib/http';
@@ -330,6 +333,30 @@ async function demoMember(event: Event) {
   return json(201, { ...res, name, city: c });
 }
 
+/* ---------- DELETE /groups/{gid} (host only) ---------- */
+// Removes the whole group: its code, every member, rule, match, proof hash and feed entry, and the group from
+// every member's "My groups". Joining is closed first so nobody slips in while the rows go.
+const GROUP_ROWS = ['MEMBER#', 'EXCL#', 'SLIP#', 'HASH#', 'FEED#'];
+async function deleteGroup(event: Event) {
+  const sub = callerSub(event);
+  const gid = param(event, 'gid');
+  const meta = await requireOrganizer(gid, sub);
+  await update(K.meta(gid), { locked: true });
+  const rows = (await Promise.all(GROUP_ROWS.map((p) => query<Key>(`GROUP#${gid}`, p)))).flat();
+  const members = rows.filter((r) => r.SK.startsWith('MEMBER#'));
+  await batchWrite(
+    [],
+    [
+      ...rows.map(({ PK, SK }) => ({ PK, SK })),
+      ...members.map((m) => K.userGroup(subOfMember(m), gid)),
+      K.code(meta.code),
+      K.meta(gid),
+    ],
+  );
+  console.log(JSON.stringify({ event: 'delete-group', gid, rows: rows.length }));
+  return json(200, { deleted: true });
+}
+
 export const handler = router({
   'POST /groups': createGroup,
   'GET /codes/{code}': previewCode,
@@ -341,5 +368,6 @@ export const handler = router({
   'DELETE /groups/{gid}/exclusions/{a}/{b}': removeExclusion,
   'GET /me/groups': myGroups,
   'POST /groups/{gid}/demo/members': demoMember,
+  'DELETE /groups/{gid}': deleteGroup,
 });
 

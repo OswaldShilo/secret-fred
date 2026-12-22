@@ -22,8 +22,10 @@ import { loadingView } from '../../lib/views';
   import { ICON, avatar, esc, hydrate3D, ringSVG, snow, toast, toastError } from '../../lib/ui';
   import { errorView } from '../../lib/views';
   import { wishText } from '../../lib/wish';
+  import { ideaPool, pickIdeas } from '../../lib/ideas';
   import { replaceWithFlip, seatsIn } from '../../scripts/motion/members';
   import { proofIn } from '../../scripts/motion/verification';
+  import { SHOW_PROOF } from '../../lib/features';
 
   const root = document.getElementById('root')!;
   const gid = gidFromUrl();
@@ -74,6 +76,23 @@ import { loadingView } from '../../lib/views';
           .join('')
       : `<li class="wish-empty muted">No wishes yet. Add two or three, or paste a product link.</li>`;
 
+  let ideaOffset = 0;
+  const ideasHTML = () => {
+    const list = pickIdeas(ideaPool(L.group.budgetInr, L.group.budgetType), wishlist, 8, ideaOffset);
+    return list.length
+      ? list.map((i) => `<button class="idea-chip" type="button" data-idea="${esc(i)}" aria-label="Use idea: ${esc(i)}"><span aria-hidden="true">+</span>${esc(i)}</button>`).join('')
+      : '<span class="muted">You have used every idea here. Nice list!</span>';
+  };
+  const paintIdeas = () => {
+    const el = document.getElementById('ideaChips');
+    if (el) el.innerHTML = ideasHTML();
+  };
+  const paintLen = () => {
+    const input = document.getElementById('wNew') as HTMLInputElement | null;
+    const len = document.getElementById('wLen');
+    if (input && len) len.textContent = `${input.value.length}/${LIMITS.wish}`;
+  };
+
   function wishlistHTML() {
     if (!L.me.inDraw)
       return `<div class="panel-head"><h2 id="wlH">My wishlist</h2></div><p class="note">You're hosting without taking part, so you don't need a wishlist.</p>`;
@@ -83,10 +102,15 @@ import { loadingView } from '../../lib/views';
         <div class="stack" style="gap:14px">
           <ul class="wish-rows" id="wl" role="list" style="list-style:none;margin:0;padding:0">${rowsHTML()}</ul>
           <form class="wish-add" id="wishForm" autocomplete="off">
-            <div class="field"><label for="wNew">Add a wish or paste a link</label><input class="input" id="wNew" placeholder="e.g. Ceramic mug, or https://…" maxlength="${LIMITS.wish}"></div>
+            <div class="field"><label for="wNew">Write a wish, or paste a link</label><input class="input" id="wNew" placeholder="e.g. A blue ceramic mug, or https://…" maxlength="${LIMITS.wish}" aria-describedby="wHint"></div>
             <button class="btn btn-red" type="submit">${ICON.plus} Add</button>
           </form>
-          <p class="muted" style="font-size:13px">Saves as you add or remove. Up to ${LIMITS.wishes} wishes.</p>
+          <p class="muted wish-hint" id="wHint"><span>Saves as you add or remove. Up to ${LIMITS.wishes} wishes.</span><span id="wLen" aria-hidden="true">0/${LIMITS.wish}</span></p>
+          <div class="ideas" aria-labelledby="ideasH">
+            <div class="ideas-head"><h3 id="ideasH">Need ideas?</h3><button class="btn btn-ghost btn-sm" type="button" id="moreIdeas">More ideas</button></div>
+            <p class="muted ideas-sub">${L.group.budgetType === 'free' ? 'This group swaps free gifts: a letter, note or voice message.' : `Picked for a ${esc(budgetLabel(L.group.budgetInr, L.group.budgetType).replace('Budget ', ''))} budget.`} Tap one to put it in the box, then make it yours.</p>
+            <div class="idea-chips" id="ideaChips">${ideasHTML()}</div>
+          </div>
         </div>
         <form class="addr-box" id="addrForm">
           <div class="field"><label for="addr">Delivery address</label><textarea class="input" id="addr" maxlength="${LIMITS.address}" placeholder="Flat, street, area, city, PIN" autocomplete="street-address">${esc(address)}</textarea></div>
@@ -139,7 +163,7 @@ import { loadingView } from '../../lib/views';
         <div class="manage-sections">
           <section class="card panel" id="overview" aria-labelledby="ovH">${overviewHTML()}</section>
           <section class="card panel" id="wishlist" aria-labelledby="wlH">${wishlistHTML()}</section>
-          <section class="card panel" id="fair" aria-labelledby="fairH">${fairHTML()}</section>
+          ${SHOW_PROOF ? `<section class="card panel" id="fair" aria-labelledby="fairH">${fairHTML()}</section>` : '' /* Proof it's fair: hidden for now (lib/features.ts) */}
         </div>
         <aside class="rail" id="rail">${railHTML()}</aside>
       </div>`;
@@ -150,7 +174,12 @@ import { loadingView } from '../../lib/views';
   const paintList = () => {
     document.getElementById('wl')!.innerHTML = rowsHTML();
     document.getElementById('wcount')!.textContent = `${wishlist.length} of ${LIMITS.wishes}`;
+    paintIdeas();
+    paintLen();
   };
+  root.addEventListener('input', (e) => {
+    if ((e.target as HTMLElement).id === 'wNew') paintLen();
+  });
   const addrValue = () => (document.getElementById('addr') as HTMLTextAreaElement | null)?.value.trim() ?? address;
   async function saveWishes(msg?: string) {
     const r = await api<{ wishlist: string[]; address: string }>('PUT', `/groups/${q}/me/wishlist`, { wishlist, address: addrValue() });
@@ -197,6 +226,20 @@ import { loadingView } from '../../lib/views';
   root.addEventListener('click', async (e) => {
     const t = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
     if (!t) return;
+    if (t.dataset.idea !== undefined) {
+      // an idea goes into the box (not straight onto the list), so it can be made personal first
+      const input = document.getElementById('wNew') as HTMLInputElement;
+      input.value = t.dataset.idea.slice(0, LIMITS.wish);
+      paintLen();
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+      return;
+    }
+    if (t.id === 'moreIdeas') {
+      ideaOffset += 8;
+      paintIdeas();
+      return;
+    }
     if (t.dataset.delwish !== undefined) {
       const i = +t.dataset.delwish;
       const [removed] = wishlist.splice(i, 1);
@@ -252,8 +295,9 @@ import { loadingView } from '../../lib/views';
         if (!changed) return;
         await loadReceipt();
         replaceWithFlip(document.getElementById('overview')!, overviewHTML(), '.whos-in');
-        document.getElementById('fair')!.innerHTML = fairHTML();
-        if (justPicked) proofIn(document.getElementById('fair'));
+        const fair = document.getElementById('fair');
+        if (fair) fair.innerHTML = fairHTML();
+        if (justPicked) proofIn(fair);
         document.getElementById('railText')!.textContent = picked() ? (hasMatch() ? 'Names are picked. Shh, your match is a secret.' : 'Names are picked.') : `${joinedOf(L.members.length, L.group.expected)}. Names get picked once everyone's in.`;
         if (justPicked && hasMatch()) toast('Names are picked. Your match is waiting on My Santa match.');
       } catch {

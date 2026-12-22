@@ -447,3 +447,22 @@ describe('free budget (a letter, note or voice message)', () => {
     expect(s.body.budgetInr).toBe(0);
   });
 });
+
+describe('DELETE /groups/{gid}', () => {
+  it('only the host can delete; afterwards the group, its code and every member link are gone', async () => {
+    const { gid, code } = await setupGroup(3);
+    await call('POST /groups/{gid}/draw', { sub: ORG, params: { gid } });
+    const member = FRIENDS[0][0];
+    expect((await call('DELETE /groups/{gid}', { sub: member, params: { gid } })).status).toBe(403);
+    const r = await call('DELETE /groups/{gid}', { sub: ORG, params: { gid } });
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ deleted: true });
+    expect(db.prefix(`GROUP#${gid}`, '')).toHaveLength(0);
+    expect((await call('GET /codes/{code}', { params: { code } })).status).toBe(404);
+    expect((await call('GET /groups/{gid}/lobby', { sub: ORG, params: { gid } })).status).toBe(404);
+    for (const sub of [ORG, member]) {
+      const g = await call('GET /me/groups', { sub });
+      expect(g.body.groups.map((x: { gid: string }) => x.gid)).not.toContain(gid);
+    }
+  });
+});

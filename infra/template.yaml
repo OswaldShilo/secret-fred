@@ -336,6 +336,7 @@ Resources:
         DelExclusion: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: DELETE, Path: '/groups/{gid}/exclusions/{a}/{b}' } }
         MyGroups: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: GET, Path: /me/groups } }
         DemoMember: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: POST, Path: '/groups/{gid}/demo/members' } }
+        DeleteGroup: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Method: DELETE, Path: '/groups/{gid}' } }
     Metadata:
       BuildMethod: esbuild
       BuildProperties:

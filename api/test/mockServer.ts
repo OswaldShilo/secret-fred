@@ -12,7 +12,7 @@ const routes: [string, string, (e: any) => Promise<any>][] = [
   ['POST', '/groups', groups], ['GET', '/codes/{code}', groups], ['POST', '/groups/{gid}/join', groups],
   ['GET', '/groups/{gid}/lobby', groups], ['PATCH', '/groups/{gid}', groups], ['PUT', '/groups/{gid}/me/wishlist', groups],
   ['POST', '/groups/{gid}/exclusions', groups], ['DELETE', '/groups/{gid}/exclusions/{a}/{b}', groups],
-  ['GET', '/me/groups', groups], ['POST', '/groups/{gid}/demo/members', groups],
+  ['GET', '/me/groups', groups], ['POST', '/groups/{gid}/demo/members', groups], ['DELETE', '/groups/{gid}', groups],
   ['POST', '/groups/{gid}/draw', draw], ['DELETE', '/groups/{gid}/members/{sub}', draw],
   ['GET', '/groups/{gid}/me/slip', slips], ['GET', '/groups/{gid}/receipt', slips],
 ];
