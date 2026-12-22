@@ -59,13 +59,13 @@ export const handler = async (event: CustomEmailSenderEvent): Promise<void> => {
   if (!to || !event.request.code) throw new Error(`${trigger}: the event has no email or no code`);
 
   const { plaintext } = await decrypt(keyring, Buffer.from(event.request.code, 'base64'));
-  const { subject, text, html, attachments } = codeEmail(plaintext.toString('utf8'), SITE_URL);
+  const { subject, text, html } = codeEmail(plaintext.toString('utf8'), SITE_URL);
   const from = `Secret Fredrick <${SENDER_EMAIL}>`;
 
   try {
     // A unique entity id stops Gmail from collapsing every code email into one thread.
     const headers = { 'X-Entity-Ref-ID': `${Date.now()}-${Math.random().toString(36).slice(2)}` };
-    const info = await (await mailer()).sendMail({ from, replyTo: from, to, subject, text, html, attachments, headers });
+    const info = await (await mailer()).sendMail({ from, replyTo: from, to, subject, text, html, headers });
     console.log(JSON.stringify({ msg: 'sent', trigger, to: masked, messageId: info.messageId }));
   } catch (e) {
     transport = undefined; // bad password or dropped connection: rebuild it on the next call

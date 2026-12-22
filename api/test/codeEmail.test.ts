@@ -25,19 +25,17 @@ describe('sign-in code email', () => {
     expect(m.html).toContain('#1F4D3A');
   });
 
-  it('greets warmly and shows Fredrick from an inline attachment, never a remote image', () => {
-    const { html, text, attachments } = codeEmail('482913', SITE);
-    expect(text.startsWith('Ho ho ho!')).toBe(true);
-    expect(html).toContain('Ho ho ho!');
-    expect(html).toContain('src="cid:fredrick"');
-    expect(attachments).toHaveLength(1);
-    expect(attachments[0].cid).toBe('fredrick');
-    expect(attachments[0].content.subarray(1, 4).toString()).toBe('PNG');
+  it('greets warmly, with a Santa logo made of text (Gmail hides all images in Spam)', () => {
+    const m = codeEmail('482913', SITE);
+    expect(m.text.startsWith('Ho ho ho!')).toBe(true);
+    expect(m.html).toContain('Ho ho ho!');
+    expect(m.html).toContain('&#127877;');
+    expect(m).not.toHaveProperty('attachments');
   });
 
-  it('has no remote images and no links except the site URL', () => {
+  it('has no images at all and no links except the site URL', () => {
     const { html, text } = codeEmail('482913', SITE);
-    expect(html).not.toMatch(/<img[^>]+src="https?:/i);
+    expect(html).not.toMatch(/<img/i);
     expect(html).toContain(`<a href="${SITE}"`);
     expect(html.replaceAll(SITE, '')).not.toMatch(/https?:\/\//);
     expect(text.replaceAll(SITE, '')).not.toMatch(/https?:\/\//);
