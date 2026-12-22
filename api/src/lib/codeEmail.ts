@@ -1,7 +1,7 @@
-// The sign-in code email: plain text + an inline-styled HTML card in the brand colours, with Fredrick's face
-// attached inline (cid:fredrick, no remote images, no tracking) and a short, warm note. The only link is the
+// The sign-in code email: plain text + an inline-styled HTML card in the brand colours and a short, warm note.
+// No images at all: Gmail hides every image (even inline cid: ones) in Spam and lists them as attachments, so
+// the logo is a 🎅 in a cream circle, made of text, which renders everywhere. No tracking; the only link is the
 // site URL. Table layout + inline styles, so it renders the same in Gmail, Outlook and Apple Mail.
-import { FREDRICK_PNG_BASE64 } from './emailLogo';
 
 const CREAM = '#FFF8EF';
 const CREAM_2 = '#FFF1DE';
@@ -15,7 +15,6 @@ const FOOTER = 'Secret Fredrick, a Secret Santa app built for the WeMakeDevs × 
 const HELLO = 'Ho ho ho!';
 const NOTE = "Here's your secret code. Fredrick carried it all the way from the North Pole, so keep it to yourself.";
 const SIGN_OFF = 'Happy gifting,\nFredrick';
-export const LOGO_CID = 'fredrick';
 
 /** s***@gmail.com: enough to tell addresses apart in logs, not enough to read them. */
 export function maskEmail(email: string): string {
@@ -31,8 +30,6 @@ export interface CodeEmail {
   subject: string;
   text: string;
   html: string;
-  /** nodemailer attachments: Fredrick's face, shown inline via cid:fredrick */
-  attachments: { filename: string; content: Buffer; cid: string; contentType: string }[];
 }
 
 export function codeEmail(code: string, siteUrl = ''): CodeEmail {
@@ -62,7 +59,7 @@ export function codeEmail(code: string, siteUrl = ''): CodeEmail {
 <tr><td align="center" style="padding:28px 16px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:460px;background:#ffffff;border-radius:20px;overflow:hidden;border:1px solid #EFE2CF;font-family:Arial,Helvetica,sans-serif;color:${INK};">
 <tr><td align="center" style="background:${PINE};padding:26px 24px 20px;">
-<img src="cid:${LOGO_CID}" width="76" height="76" alt="Fredrick" style="display:block;border:0;width:76px;height:76px;">
+<table role="presentation" cellpadding="0" cellspacing="0" align="center"><tr><td align="center" valign="middle" width="76" height="76" style="width:76px;height:76px;border-radius:38px;background:${CREAM};border:3px solid ${GOLD};font-size:44px;line-height:76px;text-align:center;mso-line-height-rule:exactly;">&#127877;</td></tr></table>
 <div style="font-size:20px;font-weight:bold;color:${CREAM};padding-top:10px;letter-spacing:.2px;">Secret Fredrick</div>
 </td></tr>
 <tr><td style="height:6px;background:${GOLD};font-size:0;line-height:0;">&nbsp;</td></tr>
@@ -82,10 +79,5 @@ export function codeEmail(code: string, siteUrl = ''): CodeEmail {
 </td></tr>
 </table>
 </body></html>`;
-  return {
-    subject,
-    text,
-    html,
-    attachments: [{ filename: 'fredrick.png', content: Buffer.from(FREDRICK_PNG_BASE64, 'base64'), cid: LOGO_CID, contentType: 'image/png' }],
-  };
+  return { subject, text, html };
 }
