@@ -108,3 +108,7 @@ h1, .hero h1, .wiz-q, .page-head h1, .profile-id h1, .card-name, .match-name { l
 #wishlist .wl-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; }
 #wishlist .addr-box textarea { min-height: 88px; }
 #wishlist .addr-box .btn-block { width: auto; align-self: flex-start; padding: 0 28px; }
+
+/* footer inside the app's content column: no bleed under the sidebar, pinned to the bottom of short pages */
+.shell-main .site-foot { margin-top: auto; padding: 24px 0 0; }
+.shell-main:has(.site-foot) { padding-bottom: 28px; }
