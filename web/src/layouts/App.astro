@@ -4,6 +4,7 @@
 // holds My wishlist and Proof it's fair as sections) and /g/santa (My Santa match); hosts also get /g/manage. Below 900px the
 // sidebar becomes a drawer opened from the "Menu" button. lib/shell.ts fills in the group switcher, the
 // hrefs and the host-only link once it knows the current group and your role.
+import SiteFooter from '../components/SiteFooter.astro';
 import Base from './Base.astro';
 import { ICON } from '../lib/ui';
 
@@ -24,7 +25,7 @@ const groupLinks: [NavKey, string, string, string][] = [
 const hostLinks: [NavKey, string, string, string][] = [['manage', '/g/manage', 'Manage group', ICON.users]];
 const cur = (k: NavKey) => (k === active ? 'page' : undefined);
 ---
-<Base title={title} three={three}>
+<Base title={title} three={three} footer={false}>
   <div class="shell" data-active={active}>
     <aside class="sidebar" id="sidebar" aria-label="App">
       <div class="side-scroll">
@@ -67,6 +68,7 @@ const cur = (k: NavKey) => (k === active ? 'page' : undefined);
         Menu
       </button>
       <slot />
+      <SiteFooter />
     </div>
   </div>
 </Base>

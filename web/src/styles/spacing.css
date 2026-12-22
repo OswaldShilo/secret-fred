@@ -87,3 +87,38 @@ h1, .hero h1, .wiz-q, .page-head h1, .profile-id h1, .card-name, .match-name { l
 @media (hover: hover) and (pointer: fine) { .idea-chip:hover { border-color: var(--pine); background: #F4FAF6; } }
 .idea-chip:active { transform: scale(.97); }
 .idea-chip:focus-visible { outline: 3px solid var(--pine); outline-offset: 3px; }
+
+/* ---- wishlist composer: type in the box, "+" inside it ---- */
+.composer { display: flex; flex-direction: column; gap: 6px; }
+.composer-label { font-size: 14px; font-weight: 600; letter-spacing: .01em; word-spacing: .06em; }
+.composer-box { position: relative; display: flex; align-items: flex-end; gap: 8px; padding: 10px 10px 10px 14px; border: 1.5px solid var(--line); border-radius: 18px; background: #fff;
+  transition: border-color var(--motion-quick) var(--ease-quick), box-shadow var(--motion-quick) var(--ease-quick); }
+.composer-box:focus-within { border-color: var(--pine); box-shadow: 0 0 0 3px rgba(31, 77, 58, .14); }
+.composer-box textarea { flex: 1; min-width: 0; min-height: 48px; max-height: 120px; border: 0; outline: 0; resize: none; padding: 4px 0; background: transparent;
+  font: inherit; font-size: 16px; line-height: 1.5; color: var(--ink); field-sizing: content; }
+.composer-box textarea::placeholder { color: #A8968A; }
+.composer-add { flex-shrink: 0; width: 44px; height: 44px; border-radius: 14px; border: 0; background: var(--red); color: #fff; display: grid; place-items: center; cursor: pointer;
+  transition: background-color var(--motion-quick) var(--ease-quick), transform var(--motion-instant) var(--ease-instant); }
+@media (hover: hover) and (pointer: fine) { .composer-add:hover { background: var(--red-d); } }
+.composer-add:active { transform: scale(.95); }
+.composer-add:focus-visible { outline: 3px solid var(--pine); outline-offset: 3px; }
+.composer-add svg { width: 22px; height: 22px; }
+
+/* ---- wishlist layout: one column. The chat box runs the full width; delivery address sits below. ---- */
+#wishlist .wl-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+#wishlist .addr-box textarea { min-height: 88px; }
+#wishlist .addr-box .btn-block { width: auto; align-self: flex-start; padding: 0 28px; }
+
+/* footer inside the app's content column: no bleed under the sidebar, pinned to the bottom of short pages */
+.shell-main .site-foot { margin-top: auto; padding: 24px 0 0; }
+.shell-main:has(.site-foot) { padding-bottom: 28px; }
+
+/* ---- host: group size stepper (Manage → Members) ---- */
+.size-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-top: 4px; }
+.size-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 240px; }
+.size-label { font-weight: 600; }
+.size-text .muted { font-size: 13px; line-height: 1.5; }
+.stepper-sm { grid-template-columns: 44px 64px 44px; border-radius: 14px; }
+.stepper-sm button, .stepper-sm input { height: 44px; }
+.stepper-sm button { font-size: 20px; }
+.stepper-sm input { font-size: 20px; }

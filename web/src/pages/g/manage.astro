@@ -11,6 +11,7 @@ import { loadingView } from '../../lib/views';
   <div id="root" class="stack"><Fragment set:html={loadingView()} /></div>
 </App>
 <script>
+  import { LIMITS } from '@secret-fredrick/shared';
   import { api, ApiError, gidFromUrl, type DrawResponse, type Lobby, type LobbyMember } from '../../lib/api';
   import { inviteMessage, joinLink as joinLinkFor, pairChoices } from '../../lib/invite';
   import { requireAuth } from '../../lib/auth';
@@ -125,6 +126,14 @@ import { loadingView } from '../../lib/views';
             ${demoTools() ? '<button class="btn btn-ghost btn-sm" type="button" id="simJoin">Demo: add a friend</button>' : ''}
           </form>
           <p class="muted" style="font-size:13px">Friends join from their own phone with the link, the QR or code <b>${G.code}</b>.${G.drawn ? " Late joiners get added without changing anyone else's match." : ''}</p>
+          <div class="size-row">
+            <div class="size-text"><span class="size-label" id="sizeL">Group size</span><span class="muted" id="sizeHint">How many people you expect, between ${sizeMin()} and ${LIMITS.maxExpected}. It sets "${joinedOf(n, G.expected)}"; more can still join.</span></div>
+            <div class="stepper stepper-sm" role="group" aria-labelledby="sizeL">
+              <button type="button" data-size="-1" aria-label="One fewer" ${G.expected <= sizeMin() ? 'disabled' : ''}>−</button>
+              <input id="sizeIn" type="number" inputmode="numeric" min="${sizeMin()}" max="${LIMITS.maxExpected}" value="${G.expected}" aria-labelledby="sizeL" aria-describedby="sizeHint">
+              <button type="button" data-size="1" aria-label="One more" ${G.expected >= LIMITS.maxExpected ? 'disabled' : ''}>+</button>
+            </div>
+          </div>
           <label class="toggle-row"><span>Close the group <span class="muted" style="font-weight:400">(nobody new can join)</span></span><input type="checkbox" role="switch" id="lockT" ${G.locked ? 'checked' : ''}><span class="switch" aria-hidden="true"></span></label>
         </section>
         <section class="card panel" id="exclusions" aria-labelledby="eh">
@@ -206,6 +215,34 @@ import { loadingView } from '../../lib/views';
     await reload();
     render();
     toast('Names picked! Nobody, not even you, can see who got whom.');
+  }
+
+  /* ---------- group size (expected): the host can change it any time ---------- */
+  // Never below the people already in (or 3); at most LIMITS.maxExpected. Saves 500 ms after the last change,
+  // then redraws so "X of N joined" updates everywhere, keeping focus on the control you used.
+  const sizeMin = () => Math.max(LIMITS.minMembers, L.members.length);
+  let sizeTimer: number | undefined;
+  function setSize(raw: number, from: string) {
+    const v = Math.min(LIMITS.maxExpected, Math.max(sizeMin(), Math.round(raw) || sizeMin()));
+    const input = document.getElementById('sizeIn') as HTMLInputElement;
+    input.value = String(v);
+    document.querySelector<HTMLButtonElement>('[data-size="-1"]')!.disabled = v <= sizeMin();
+    document.querySelector<HTMLButtonElement>('[data-size="1"]')!.disabled = v >= LIMITS.maxExpected;
+    clearTimeout(sizeTimer);
+    if (v === L.group.expected) return;
+    sizeTimer = window.setTimeout(async () => {
+      try {
+        await api('PATCH', `/groups/${q}`, { expected: v });
+        L.group.expected = v;
+        render();
+        const back = from === 'input' ? document.getElementById('sizeIn') : document.querySelector<HTMLButtonElement>(`[data-size="${from}"]:not([disabled])`) ?? document.getElementById('sizeIn');
+        back?.focus({ preventScroll: true });
+        toast(`Group size set to ${v}.`, ICON.info);
+      } catch (err) {
+        input.value = String(L.group.expected);
+        toastError(esc((err as Error).message));
+      }
+    }, 500);
   }
 
   /** Host only: confirm, then delete the whole group and go back to My groups. */
@@ -306,6 +343,7 @@ import { loadingView } from '../../lib/views';
     else if (t.id === 'redraw') act(runDraw);
     else if (t.id === 'impossible') act(loadImpossible);
     else if (t.id === 'deleteGroup') deleteGroup();
+    else if (t.dataset.size) setSize(+(document.getElementById('sizeIn') as HTMLInputElement).value + +t.dataset.size, t.dataset.size);
     else if (t.id === 'simJoin')
       act(async () => {
         const r = await api<{ name: string; city: string }>('POST', `/groups/${q}/demo/members`);
@@ -334,6 +372,10 @@ import { loadingView } from '../../lib/views';
   // "Don't pair X with …" never offers X again.
   document.addEventListener('change', async (e) => {
     const el = e.target as HTMLSelectElement;
+    if (el.id === 'sizeIn') {
+      setSize(+(el as unknown as HTMLInputElement).value, 'input');
+      return;
+    }
     if (el.id === 'lockT') {
       const locked = (el as unknown as HTMLInputElement).checked;
       try {

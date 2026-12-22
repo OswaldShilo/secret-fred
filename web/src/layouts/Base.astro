@@ -18,11 +18,14 @@ interface Props {
   description?: string;
   /** true on pages that show 3D Fredrick: adds the three.js import map and the lazy loader */
   three?: boolean;
+  /** false when the layout renders the footer itself (App puts it inside the content column, beside the sidebar) */
+  footer?: boolean;
 }
 const {
   title = 'Secret Fredrick · Secret Santa, sorted',
   description = "Secret Fredrick: Secret Santa for friends in different cities. Private wishlists, don't-pair rules, no drama when someone drops out, and proof it's fair.",
   three = false,
+  footer = true,
 } = Astro.props;
 ---
 <!doctype html>
@@ -47,7 +50,7 @@ const {
   <body>
     <TopBar />
     <main id="app"><slot /></main>
-    <SiteFooter />
+    {footer && <SiteFooter />}
     <Toasts />
     <noscript><p style="padding:24px">Secret Fredrick needs JavaScript to pick names.</p></noscript>
     {three && <script is:inline type="module" src="/fredrick/fred3d.js"></script>}
