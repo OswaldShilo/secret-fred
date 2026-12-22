@@ -25,9 +25,19 @@ describe('sign-in code email', () => {
     expect(m.html).toContain('#1F4D3A');
   });
 
-  it('has no images and no links except the site URL', () => {
+  it('greets warmly and shows Fredrick from an inline attachment, never a remote image', () => {
+    const { html, text, attachments } = codeEmail('482913', SITE);
+    expect(text.startsWith('Ho ho ho!')).toBe(true);
+    expect(html).toContain('Ho ho ho!');
+    expect(html).toContain('src="cid:fredrick"');
+    expect(attachments).toHaveLength(1);
+    expect(attachments[0].cid).toBe('fredrick');
+    expect(attachments[0].content.subarray(1, 4).toString()).toBe('PNG');
+  });
+
+  it('has no remote images and no links except the site URL', () => {
     const { html, text } = codeEmail('482913', SITE);
-    expect(html).not.toMatch(/<img/i);
+    expect(html).not.toMatch(/<img[^>]+src="https?:/i);
     expect(html).toContain(`<a href="${SITE}"`);
     expect(html.replaceAll(SITE, '')).not.toMatch(/https?:\/\//);
     expect(text.replaceAll(SITE, '')).not.toMatch(/https?:\/\//);

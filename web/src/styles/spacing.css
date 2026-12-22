@@ -66,3 +66,24 @@ h1, .hero h1, .wiz-q, .page-head h1, .profile-id h1, .card-name, .match-name { l
 .site-foot a { color: var(--pine); font-weight: 600; text-decoration: none; }
 .site-foot a:hover { text-decoration: underline; }
 .site-foot span { margin: 0 6px; }
+
+/* ---- delete group (host) ---- */
+.danger-zone { border-color: #F1C9C9; }
+.btn-danger-outline { align-self: flex-start; background: #fff; color: var(--red-d); border: 1.5px solid #E7A9AC; }
+.btn-danger-outline:hover { background: #FDEDEE; }
+.santa-reveal.one { grid-template-columns: minmax(0, 1fr); }
+
+/* ---- wishlist: writing + ideas ---- */
+.wish-hint { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; line-height: 1.5; margin-top: -6px; }
+.wish-hint #wLen { font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.ideas { display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 16px; background: var(--cream); border: 1px dashed var(--line); }
+.ideas-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ideas-head h3 { font-size: 17px; }
+.ideas-sub { font-size: 13px; line-height: 1.5; margin: 0; }
+.idea-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.idea-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 12px 6px 8px; border-radius: 999px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; text-align: left;
+  transition: border-color var(--motion-quick) var(--ease-quick), background-color var(--motion-quick) var(--ease-quick), transform var(--motion-instant) var(--ease-instant); }
+.idea-chip > span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--pine); color: var(--cream); font-weight: 800; line-height: 1; }
+@media (hover: hover) and (pointer: fine) { .idea-chip:hover { border-color: var(--pine); background: #F4FAF6; } }
+.idea-chip:active { transform: scale(.97); }
+.idea-chip:focus-visible { outline: 3px solid var(--pine); outline-offset: 3px; }
